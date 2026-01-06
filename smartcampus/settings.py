@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
 from pathlib import Path
+from decouple import config
 
 # Using mysqlclient for faster database connections
 # mysqlclient is a C extension wrapper for MySQL, providing better performance
@@ -28,7 +29,7 @@ SECRET_KEY = 'django-insecure-@s)2@@36c=)vzrges0+@5l2e)r**aljgekmc&3#+%vom7xvmbm
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ['192.168.100.23','10.92.15.13','10.167.193.248', '127.0.0.1', 'localhost']
+ALLOWED_HOSTS = ['smartcampus.co.ke', 'www.smartcampus.co.ke', 'localhost']
 
 
 # Application definition
@@ -99,14 +100,15 @@ WSGI_APPLICATION = 'smartcampus.wsgi.application'
 
 
 # MySQL Database Configuration
+# Use environment variables from .env file, with fallback defaults
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
-        'NAME': 'smartcampus',
-        'USER': 'root',
-        'PASSWORD': 'iloveyoujaleth^100',
-        'HOST': 'localhost',
-        'PORT': '3306',
+        'NAME': config('DB_NAME', default='smartcampus'),
+        'USER': config('DB_USER', default='SmartCampusApp'),
+        'PASSWORD': config('DB_PASSWORD', default=''),
+        'HOST': config('DB_HOST', default='127.0.0.1'),
+        'PORT': config('DB_PORT', default='3306'),
         'OPTIONS': {
             'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
             'charset': 'utf8mb4',
@@ -151,6 +153,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.1/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 
 # Media files (User uploads)
