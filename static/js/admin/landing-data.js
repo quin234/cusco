@@ -1667,7 +1667,7 @@
         // Show loading
         tbody.innerHTML = `
             <tr>
-                <td colspan="2" class="loading-row">
+                <td colspan="4" class="loading-row">
                     <i class="fas fa-spinner fa-spin"></i> Loading students...
                 </td>
             </tr>
@@ -1705,7 +1705,7 @@
             console.error('Error loading course students:', error);
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="2" style="text-align: center; padding: 20px; color: var(--error-color, #dc3545);">
+                    <td colspan="4" style="text-align: center; padding: 20px; color: var(--error-color, #dc3545);">
                         <i class="fas fa-exclamation-circle"></i> Error loading students
                     </td>
                 </tr>
@@ -1721,7 +1721,7 @@
         if (students.length === 0) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="2" style="text-align: center; padding: 20px; color: var(--text-light, #6b7280);">
+                    <td colspan="4" style="text-align: center; padding: 20px; color: var(--text-light, #6b7280);">
                         <i class="fas fa-user-graduate" style="font-size: 1.5em; margin-bottom: 8px; opacity: 0.5; display: block;"></i>
                         <p style="margin: 0;">No students enrolled in this course</p>
                     </td>
@@ -1734,6 +1734,8 @@
             <tr class="course-student-row" data-student-name="${(student.full_name || '').toLowerCase()}" data-admission="${(student.admission_number || '').toLowerCase()}">
                 <td>${student.admission_number || '-'}</td>
                 <td>${student.full_name || '-'}</td>
+                <td>${student.year || student.year_of_study || '-'}</td>
+                <td>${student.current_semester || '-'}</td>
             </tr>
         `).join('');
     }
@@ -1843,7 +1845,7 @@
                 noResultsRow = document.createElement('tr');
                 noResultsRow.className = 'no-results-message';
                 noResultsRow.innerHTML = `
-                    <td colspan="2" style="text-align: center; padding: 20px; color: var(--text-light, #6b7280);">
+                    <td colspan="4" style="text-align: center; padding: 20px; color: var(--text-light, #6b7280);">
                         <i class="fas fa-search" style="font-size: 1.5em; margin-bottom: 8px; opacity: 0.5; display: block;"></i>
                         <p style="margin: 0;">No students found matching "${searchTerm}"</p>
                     </td>
