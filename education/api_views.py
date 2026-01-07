@@ -1175,6 +1175,7 @@ def api_students_list(request, college_slug):
     if request.method == 'GET':
         search = request.GET.get('search', '')
         department = request.GET.get('department', '')
+        course_filter = request.GET.get('course', '')
         status_filter = request.GET.get('status', '')
         page = int(request.GET.get('page', 1))
         page_size = min(int(request.GET.get('page_size', 10)), 50)  # Max 50
@@ -1188,6 +1189,13 @@ def api_students_list(request, college_slug):
             ) | students.filter(
                 email__icontains=search
             )
+        
+        # Filter by course if provided
+        if course_filter:
+            try:
+                students = students.filter(course_id=int(course_filter))
+            except (ValueError, TypeError):
+                pass
         
         # Filter by status if provided
         if status_filter:

@@ -1505,6 +1505,14 @@
                                 <div class="department-courses">
                                     ${dept.description ? `<p style="margin: 0 0 16px 0; color: var(--text-light, #6b7280); font-size: 0.875em;">${dept.description}</p>` : ''}
                                     ${courses.length > 0 ? `
+                                        <div style="margin-bottom: 12px;">
+                                            <input type="text" 
+                                                   id="course-search-${dept.id}" 
+                                                   class="form-input" 
+                                                   placeholder="Search courses by name or code..." 
+                                                   style="font-size: 14px; padding: 8px 12px; width: 100%; max-width: 400px;"
+                                                   onkeyup="filterDepartmentCourses(${dept.id}, event)">
+                                        </div>
                                         <div style="overflow-x: auto;">
                                             <table>
                                                 <thead>
@@ -1513,11 +1521,12 @@
                                                         <th>Name</th>
                                                         <th>Duration</th>
                                                         <th>Status</th>
+                                                        <th>Actions</th>
                                                     </tr>
                                                 </thead>
-                                                <tbody>
+                                                <tbody id="courses-tbody-${dept.id}">
                                                     ${courses.map(course => `
-                                                        <tr>
+                                                        <tr class="course-row" data-course-id="${course.id}" data-course-name="${(course.name || '').replace(/"/g, '&quot;')}" data-course-code="${(course.code || '').replace(/"/g, '&quot;')}">
                                                             <td>${(course.code || '').toUpperCase() || '-'}</td>
                                                             <td>
                                                                 ${course.name || '-'}
@@ -1530,6 +1539,11 @@
                                                             <td>${course.duration || '-'} ${course.duration === 1 ? 'year' : 'years'}</td>
                                                             <td>
                                                                 <span class="badge badge-active">${course.status || 'active'}</span>
+                                                            </td>
+                                                            <td>
+                                                                <button class="btn-icon btn-info" onclick="viewCourseStudents(${course.id}, '${(course.name || '').replace(/'/g, "&#39;")}', '${(course.code || '').replace(/'/g, "&#39;")}')" title="View Students">
+                                                                    <i class="fas fa-users"></i> Details
+                                                                </button>
                                                             </td>
                                                         </tr>
                                                     `).join('')}
@@ -1559,6 +1573,286 @@
             state.departments.expandedDepartments.add(deptId);
         }
         renderDepartmentsTable();
+    };
+
+    // Filter courses in a department
+    window.filterDepartmentCourses = function(deptId, event) {
+        const searchTerm = (event.target.value || '').toLowerCase();
+        const tbody = document.getElementById(`courses-tbody-${deptId}`);
+        if (!tbody) return;
+        
+        const rows = tbody.querySelectorAll('.course-row');
+        let visibleCount = 0;
+        
+        rows.forEach(row => {
+            const courseName = (row.dataset.courseName || '').toLowerCase();
+            const courseCode = (row.dataset.courseCode || '').toLowerCase();
+            const matches = courseName.includes(searchTerm) || courseCode.includes(searchTerm);
+            
+            if (matches) {
+                row.style.display = '';
+                visibleCount++;
+            } else {
+                row.style.display = 'none';
+            }
+        });
+        
+        // Show message if no results
+        let noResultsRow = tbody.querySelector('.no-results-message');
+        if (visibleCount === 0 && searchTerm) {
+            if (!noResultsRow) {
+                noResultsRow = document.createElement('tr');
+                noResultsRow.className = 'no-results-message';
+                noResultsRow.innerHTML = `
+                    <td colspan="5" style="text-align: center; padding: 20px; color: var(--text-light, #6b7280);">
+                        <i class="fas fa-search" style="font-size: 1.5em; margin-bottom: 8px; opacity: 0.5; display: block;"></i>
+                        <p style="margin: 0;">No courses found matching "${searchTerm}"</p>
+                    </td>
+                `;
+                tbody.appendChild(noResultsRow);
+            }
+        } else if (noResultsRow) {
+            noResultsRow.remove();
+        }
+    };
+
+    // Course students state
+    let courseStudentsState = {
+        courseId: null,
+        courseName: '',
+        courseCode: '',
+        currentPage: 1,
+        totalPages: 1,
+        totalCount: 0,
+        searchTerm: '',
+        allStudents: [] // Store all students for client-side filtering
+    };
+
+    // View students enrolled in a course
+    window.viewCourseStudents = async function(courseId, courseName, courseCode) {
+        courseStudentsState.courseId = courseId;
+        courseStudentsState.courseName = courseName || '';
+        courseStudentsState.courseCode = courseCode || '';
+        courseStudentsState.currentPage = 1;
+        courseStudentsState.searchTerm = '';
+        
+        // Update modal title
+        document.getElementById('course-students-modal-title').textContent = 
+            `Students - ${courseCode ? courseCode + ' - ' : ''}${courseName}`;
+        
+        // Update info text
+        document.getElementById('course-students-info').textContent = 
+            `Showing students enrolled in: ${courseCode ? courseCode + ' - ' : ''}${courseName}`;
+        
+        // Reset search
+        const searchInput = document.getElementById('course-students-search');
+        if (searchInput) {
+            searchInput.value = '';
+        }
+        
+        // Load students
+        await loadCourseStudents(1);
+        
+        // Open modal
+        openModal('course-students-modal');
+    };
+
+    // Load students for a course
+    async function loadCourseStudents(page) {
+        const tbody = document.getElementById('course-students-tbody');
+        const pagination = document.getElementById('course-students-pagination');
+        
+        if (!tbody || !courseStudentsState.courseId) return;
+        
+        // Show loading
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="2" class="loading-row">
+                    <i class="fas fa-spinner fa-spin"></i> Loading students...
+                </td>
+            </tr>
+        `;
+        
+        try {
+            const response = await fetch(
+                `/api/${window.COLLEGE_SLUG}/students/?course=${courseStudentsState.courseId}&page=${page}&page_size=20`,
+                {
+                    headers: {
+                        'X-CSRFToken': window.csrftoken
+                    },
+                    credentials: 'same-origin'
+                }
+            );
+            
+            if (!response.ok) {
+                throw new Error('Failed to load students');
+            }
+            
+            const data = await response.json();
+            
+            courseStudentsState.currentPage = page;
+            courseStudentsState.totalPages = data.total_pages || 1;
+            courseStudentsState.totalCount = data.count || 0;
+            courseStudentsState.allStudents = data.results || [];
+            
+            // Render students
+            renderCourseStudentsTable(data.results || []);
+            
+            // Render pagination
+            renderCourseStudentsPagination();
+            
+        } catch (error) {
+            console.error('Error loading course students:', error);
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="2" style="text-align: center; padding: 20px; color: var(--error-color, #dc3545);">
+                        <i class="fas fa-exclamation-circle"></i> Error loading students
+                    </td>
+                </tr>
+            `;
+        }
+    }
+
+    // Render course students table
+    function renderCourseStudentsTable(students) {
+        const tbody = document.getElementById('course-students-tbody');
+        if (!tbody) return;
+        
+        if (students.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="2" style="text-align: center; padding: 20px; color: var(--text-light, #6b7280);">
+                        <i class="fas fa-user-graduate" style="font-size: 1.5em; margin-bottom: 8px; opacity: 0.5; display: block;"></i>
+                        <p style="margin: 0;">No students enrolled in this course</p>
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+        
+        tbody.innerHTML = students.map(student => `
+            <tr class="course-student-row" data-student-name="${(student.full_name || '').toLowerCase()}" data-admission="${(student.admission_number || '').toLowerCase()}">
+                <td>${student.admission_number || '-'}</td>
+                <td>${student.full_name || '-'}</td>
+            </tr>
+        `).join('');
+    }
+
+    // Render course students pagination
+    function renderCourseStudentsPagination() {
+        const pagination = document.getElementById('course-students-pagination');
+        if (!pagination) return;
+        
+        if (courseStudentsState.totalPages <= 1) {
+            pagination.innerHTML = '';
+            return;
+        }
+        
+        const currentPage = courseStudentsState.currentPage;
+        const totalPages = courseStudentsState.totalPages;
+        
+        let paginationHTML = '<div style="display: flex; justify-content: center; align-items: center; gap: 8px;">';
+        
+        // Previous button
+        if (currentPage > 1) {
+            paginationHTML += `
+                <button class="btn btn-sm btn-secondary" onclick="loadCourseStudentsPage(${currentPage - 1})">
+                    <i class="fas fa-chevron-left"></i> Previous
+                </button>
+            `;
+        }
+        
+        // Page numbers
+        const maxVisible = 5;
+        let startPage = Math.max(1, currentPage - Math.floor(maxVisible / 2));
+        let endPage = Math.min(totalPages, startPage + maxVisible - 1);
+        
+        if (endPage - startPage < maxVisible - 1) {
+            startPage = Math.max(1, endPage - maxVisible + 1);
+        }
+        
+        if (startPage > 1) {
+            paginationHTML += `<button class="btn btn-sm btn-secondary" onclick="loadCourseStudentsPage(1)">1</button>`;
+            if (startPage > 2) {
+                paginationHTML += `<span style="padding: 0 8px;">...</span>`;
+            }
+        }
+        
+        for (let i = startPage; i <= endPage; i++) {
+            paginationHTML += `
+                <button class="btn btn-sm ${i === currentPage ? 'btn-primary' : 'btn-secondary'}" 
+                        onclick="loadCourseStudentsPage(${i})">
+                    ${i}
+                </button>
+            `;
+        }
+        
+        if (endPage < totalPages) {
+            if (endPage < totalPages - 1) {
+                paginationHTML += `<span style="padding: 0 8px;">...</span>`;
+            }
+            paginationHTML += `<button class="btn btn-sm btn-secondary" onclick="loadCourseStudentsPage(${totalPages})">${totalPages}</button>`;
+        }
+        
+        // Next button
+        if (currentPage < totalPages) {
+            paginationHTML += `
+                <button class="btn btn-sm btn-secondary" onclick="loadCourseStudentsPage(${currentPage + 1})">
+                    Next <i class="fas fa-chevron-right"></i>
+                </button>
+            `;
+        }
+        
+        paginationHTML += '</div>';
+        pagination.innerHTML = paginationHTML;
+    }
+
+    // Load course students page
+    window.loadCourseStudentsPage = function(page) {
+        loadCourseStudents(page);
+    };
+
+    // Filter course students (client-side filtering)
+    window.filterCourseStudents = function() {
+        const searchInput = document.getElementById('course-students-search');
+        if (!searchInput) return;
+        
+        const searchTerm = (searchInput.value || '').toLowerCase();
+        courseStudentsState.searchTerm = searchTerm;
+        
+        const rows = document.querySelectorAll('#course-students-tbody .course-student-row');
+        let visibleCount = 0;
+        
+        rows.forEach(row => {
+            const studentName = row.dataset.studentName || '';
+            const admission = row.dataset.admission || '';
+            const matches = !searchTerm || studentName.includes(searchTerm) || admission.includes(searchTerm);
+            
+            if (matches) {
+                row.style.display = '';
+                visibleCount++;
+            } else {
+                row.style.display = 'none';
+            }
+        });
+        
+        // Show no results message if needed
+        let noResultsRow = document.querySelector('#course-students-tbody .no-results-message');
+        if (visibleCount === 0 && searchTerm) {
+            if (!noResultsRow) {
+                noResultsRow = document.createElement('tr');
+                noResultsRow.className = 'no-results-message';
+                noResultsRow.innerHTML = `
+                    <td colspan="2" style="text-align: center; padding: 20px; color: var(--text-light, #6b7280);">
+                        <i class="fas fa-search" style="font-size: 1.5em; margin-bottom: 8px; opacity: 0.5; display: block;"></i>
+                        <p style="margin: 0;">No students found matching "${searchTerm}"</p>
+                    </td>
+                `;
+                document.getElementById('course-students-tbody').appendChild(noResultsRow);
+            }
+        } else if (noResultsRow) {
+            noResultsRow.remove();
+        }
     };
 
     function renderDepartmentsPagination() {
@@ -2905,6 +3199,11 @@
                 await loadStudentCourseOptions();
             }
             
+            // Initialize searchable dropdown if not already initialized
+            if (typeof initializeStudentCourseDropdown === 'function') {
+                initializeStudentCourseDropdown();
+            }
+            
             // Set values after courses are loaded
             document.getElementById('student-admission-number').value = student.admission_number || '';
             document.getElementById('student-full-name').value = student.full_name || '';
@@ -2915,6 +3214,11 @@
             document.getElementById('student-date-of-birth').value = student.date_of_birth || '';
             document.getElementById('student-current-semester').value = student.current_semester || '';
             document.getElementById('student-course').value = student.course_id || '';
+            
+            // Sync the visible dropdown display with the selected course
+            if (typeof syncCourseDropdownDisplay === 'function') {
+                syncCourseDropdownDisplay();
+            }
             
             // Enable/disable fields based on permissions
             const fieldsToToggle = [
@@ -2975,6 +3279,11 @@
                 await loadStudentCourseOptions();
             }
             
+            // Initialize searchable dropdown if not already initialized
+            if (typeof initializeStudentCourseDropdown === 'function') {
+                initializeStudentCourseDropdown();
+            }
+            
             // Then set values after courses are loaded
             document.getElementById('student-admission-number').value = student.admission_number || '';
             document.getElementById('student-full-name').value = student.full_name || '';
@@ -2985,6 +3294,11 @@
             document.getElementById('student-date-of-birth').value = student.date_of_birth || '';
             document.getElementById('student-current-semester').value = student.current_semester || '';
             document.getElementById('student-course').value = student.course_id || '';
+            
+            // Sync the visible dropdown display with the selected course
+            if (typeof syncCourseDropdownDisplay === 'function') {
+                syncCourseDropdownDisplay();
+            }
             document.getElementById('student-has-ream-paper').checked = student.has_ream_paper || false;
             document.getElementById('student-is-sponsored').checked = student.is_sponsored || false;
             document.getElementById('student-sponsorship-discount-type').value = student.sponsorship_discount_type || '';

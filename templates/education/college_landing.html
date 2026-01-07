@@ -6389,6 +6389,48 @@
         </div>
     </div>
 
+    <!-- Course Students Modal -->
+    <div class="modal" id="course-students-modal">
+        <div class="modal-content" style="max-width: 800px;">
+            <div class="modal-header">
+                <h2 class="modal-title" id="course-students-modal-title">Course Students</h2>
+                <button class="modal-close" onclick="closeModal('course-students-modal')">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div style="margin-bottom: 16px;">
+                    <p id="course-students-info" style="color: var(--text-light, #6b7280); margin: 0 0 12px 0;"></p>
+                    <div class="search-box" style="max-width: 400px;">
+                        <i class="fas fa-search"></i>
+                        <input type="text" id="course-students-search" placeholder="Search students..." onkeyup="filterCourseStudents()">
+                    </div>
+                </div>
+                <div class="table-container" style="max-height: 500px; overflow-y: auto;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Admission Number</th>
+                                <th>Student Name</th>
+                            </tr>
+                        </thead>
+                        <tbody id="course-students-tbody">
+                            <tr>
+                                <td colspan="2" class="loading-row">
+                                    <i class="fas fa-spinner fa-spin"></i> Loading students...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="pagination" id="course-students-pagination" style="margin-top: 16px;"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('course-students-modal')">Close</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Unit Modal -->
     <div class="modal" id="unit-modal">
         <div class="modal-content">
@@ -8067,6 +8109,9 @@
             }
         }
         
+        // Export to window for access from other scripts
+        window.syncCourseDropdownDisplay = syncCourseDropdownDisplay;
+        
         function initializeStudentCourseDropdown() {
             const courseInput = document.getElementById('student-course-search');
             const optionsContainer = document.getElementById('student-course-options');
@@ -8130,6 +8175,9 @@
                 }
             });
         }
+        
+        // Export to window for access from other scripts
+        window.initializeStudentCourseDropdown = initializeStudentCourseDropdown;
         
         function filterCourseOptions() {
             const searchTerm = document.getElementById('student-course-search').value.toLowerCase();
