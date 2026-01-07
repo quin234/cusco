@@ -307,8 +307,356 @@
             transition: all 0.2s;
         }
         .unit-card:hover {
-            border-color: #007bff;
+            border-color: var(--primary-color, #007bff);
             box-shadow: 0 4px 12px rgba(0, 123, 255, 0.15);
+            transform: translateY(-2px);
+        }
+        /* Unit cards in modals */
+        .modal .unit-card {
+            border: 1px solid var(--border-color, #e0e0e0);
+            border-radius: 8px;
+            padding: 20px;
+            background: var(--bg-card, #ffffff);
+            cursor: default;
+            transition: all 0.2s;
+        }
+        .modal .unit-card:hover {
+            border-color: var(--primary-color, #3b82f6);
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.15);
+            transform: translateY(-2px);
+        }
+        
+        /* Lecturers Grid Styles */
+        .lecturers-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 20px;
+        }
+        .lecturer-card {
+            background: var(--bg-card);
+            border: 2px solid var(--border-color);
+            border-radius: 12px;
+            padding: 20px;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            min-height: 180px;
+        }
+        .lecturer-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 4px;
+            height: 100%;
+            background: var(--primary-color);
+            transform: scaleY(0);
+            transition: transform 0.3s ease;
+        }
+        .lecturer-card:hover {
+            border-color: var(--primary-color);
+            box-shadow: 0 4px 12px rgba(30, 64, 175, 0.3);
+            transform: translateY(-2px);
+            background: var(--bg-card-hover);
+        }
+        .lecturer-card:hover::before {
+            transform: scaleY(1);
+        }
+        .lecturer-card-body {
+            flex: 1;
+            cursor: pointer;
+            padding-right: 70px;
+        }
+        .lecturer-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 12px;
+        }
+        .lecturer-name {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 4px;
+        }
+        .lecturer-details {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-bottom: 4px;
+        }
+        .lecturer-username {
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+        }
+        .lecturer-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 12px;
+        }
+        .lecturer-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            background: var(--bg-secondary);
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+        .lecturer-card-actions {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 10;
+        }
+        .lecturer-card-actions .btn-icon {
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: var(--bg-card);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+        .lecturer-card-actions .btn-icon:hover {
+            transform: scale(1.1);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+        }
+        .lecturer-card-actions .btn-icon.btn-edit {
+            color: var(--primary-color, #3b82f6);
+        }
+        .lecturer-card-actions .btn-icon.btn-edit:hover {
+            background: rgba(59, 130, 246, 0.1);
+        }
+        .lecturer-card-actions .btn-icon.btn-delete {
+            color: var(--danger-color, #ef4444);
+        }
+        .lecturer-card-actions .btn-icon.btn-delete:hover {
+            background: rgba(239, 68, 68, 0.1);
+        }
+        .lecturer-card-actions .btn-icon.btn-warning {
+            color: var(--warning-color, #f59e0b);
+        }
+        .lecturer-card-actions .btn-icon.btn-warning:hover {
+            background: rgba(245, 158, 11, 0.1);
+        }
+        .lecturer-card-actions .btn-icon.btn-success {
+            color: var(--success-color, #10b981);
+        }
+        .lecturer-card-actions .btn-icon.btn-success:hover {
+            background: rgba(16, 185, 129, 0.1);
+        }
+        
+        /* Responsive styles for lecturer cards */
+        @media (max-width: 768px) {
+            .lecturers-grid {
+                grid-template-columns: 1fr;
+                gap: 16px;
+            }
+            .lecturer-card {
+                min-height: auto;
+                padding: 16px;
+            }
+            .lecturer-card-body {
+                padding-right: 60px;
+            }
+            .lecturer-card-actions {
+                top: 12px;
+                right: 12px;
+                gap: 6px;
+            }
+            .lecturer-card-actions .btn-icon {
+                width: 28px;
+                height: 28px;
+            }
+        }
+        
+        /* Toggle Switch Styles */
+        .toggle-switch-group {
+            margin-bottom: 8px;
+        }
+        .toggle-switch-label {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            user-select: none;
+        }
+        .toggle-switch-input {
+            position: absolute;
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .toggle-switch-slider {
+            position: relative;
+            display: inline-block;
+            width: 48px;
+            height: 24px;
+            background: var(--border-color);
+            border-radius: 24px;
+            transition: all 0.3s ease;
+            flex-shrink: 0;
+        }
+        .toggle-switch-slider::before {
+            content: '';
+            position: absolute;
+            width: 18px;
+            height: 18px;
+            left: 3px;
+            top: 3px;
+            background: var(--bg-primary);
+            border-radius: 50%;
+            transition: all 0.3s ease;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+        }
+        .toggle-switch-input:checked + .toggle-switch-slider {
+            background: var(--primary-color);
+        }
+        .toggle-switch-input:checked + .toggle-switch-slider::before {
+            transform: translateX(24px);
+        }
+        .toggle-switch-input:focus + .toggle-switch-slider {
+            box-shadow: 0 0 0 3px rgba(30, 64, 175, 0.2);
+        }
+        .toggle-switch-text {
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+        .toggle-switch-input:disabled + .toggle-switch-slider {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        /* Searchable Select Dropdown Styles */
+        .searchable-select-wrapper {
+            position: relative;
+        }
+        .searchable-select-wrapper.active .searchable-select-dropdown {
+            display: block;
+        }
+        .searchable-select-dropdown {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            margin-top: 4px;
+            max-height: 300px;
+            overflow-y: auto;
+            z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+        .searchable-dropdown-list {
+            padding: 4px;
+        }
+        .searchable-dropdown-option {
+            padding: 12px 16px;
+            cursor: pointer;
+            color: var(--text-primary);
+            border-radius: 6px;
+            transition: all 0.2s ease;
+            font-size: 14px;
+        }
+        .searchable-dropdown-option:hover {
+            background: var(--bg-card-hover);
+        }
+        .searchable-dropdown-option.selected {
+            background: rgba(30, 64, 175, 0.2);
+            color: var(--primary-color);
+            font-weight: 500;
+        }
+        .searchable-dropdown-option.hidden {
+            display: none;
+        }
+        .searchable-dropdown-no-results {
+            padding: 20px;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+        .searchable-select-dropdown::-webkit-scrollbar {
+            width: 8px;
+        }
+        .searchable-select-dropdown::-webkit-scrollbar-track {
+            background: var(--bg-secondary);
+            border-radius: 4px;
+        }
+        .searchable-select-dropdown::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 4px;
+        }
+        .searchable-select-dropdown::-webkit-scrollbar-thumb:hover {
+            background: var(--border-light);
+        }
+        
+        /* Form Improvements */
+        .form-group {
+            margin-bottom: 20px;
+        }
+        .form-row {
+            display: flex;
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+        .form-row .form-group {
+            flex: 1;
+            margin-bottom: 0;
+        }
+        @media (max-width: 768px) {
+            .form-row {
+                flex-direction: column;
+                gap: 0;
+            }
+            .form-row .form-group {
+                margin-bottom: 20px;
+            }
+        }
+        
+        /* Nested Modal Support */
+        .modal.active {
+            z-index: 2000;
+        }
+        .modal.active + .modal.active,
+        .modal.active ~ .modal.active {
+            z-index: 2001;
+        }
+        .modal.active + .modal.active .modal-content,
+        .modal.active ~ .modal.active .modal-content {
+            z-index: 2002;
+        }
+        /* Ensure assign units modal appears above lecturer units modal */
+        #lecturer-units-modal.active ~ #assign-units-modal.active {
+            z-index: 2001;
+        }
+        #lecturer-units-modal.active ~ #assign-units-modal.active .modal-content {
+            z-index: 2002;
+        }
+        
+        /* Unit Selection Card Styles */
+        .unit-selection-card.already-assigned {
+            opacity: 0.6;
+            cursor: not-allowed !important;
+        }
+        .unit-selection-card.selected {
+            border-color: var(--primary-color, #3b82f6) !important;
+            background: rgba(59, 130, 246, 0.1) !important;
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.25);
+        }
+        .unit-selection-card:hover:not(.already-assigned) {
+            border-color: var(--primary-color, #3b82f6);
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.15);
             transform: translateY(-2px);
         }
         .units-search-results {
@@ -2428,6 +2776,134 @@
             }
         }
         
+        /* Dashboard Widgets Grid */
+        .dashboard-widgets-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 24px;
+        }
+        
+        .dashboard-widget {
+            min-height: 200px;
+        }
+        
+        .dashboard-widget .card-body {
+            padding: 16px;
+        }
+        
+        /* Academic Info Widget */
+        .academic-info-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid var(--border-color, #e5e7eb);
+        }
+        
+        .academic-info-item:last-of-type {
+            border-bottom: none;
+            margin-bottom: 16px;
+        }
+        
+        .info-label {
+            font-size: 14px;
+            color: var(--text-light, #6b7280);
+            font-weight: 500;
+        }
+        
+        .info-value {
+            font-size: 14px;
+            color: var(--text-color, #1f2937);
+            font-weight: 600;
+        }
+        
+        .sign-in-out-buttons {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-top: 16px;
+            margin-bottom: 8px;
+        }
+        
+        .sign-in-out-buttons .btn {
+            flex: 1;
+            max-width: 120px;
+        }
+        
+        .coming-soon-note {
+            text-align: center;
+            font-size: 11px;
+            color: var(--text-light, #9ca3af);
+            font-style: italic;
+            margin-top: 4px;
+        }
+        
+        /* Department Stats Widget */
+        .department-stat-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid var(--border-color, #e5e7eb);
+        }
+        
+        .department-stat-item:last-child {
+            border-bottom: none;
+        }
+        
+        .stat-label {
+            font-size: 14px;
+            color: var(--text-light, #6b7280);
+            font-weight: 500;
+        }
+        
+        .stat-value {
+            font-size: 16px;
+            color: var(--text-color, #1f2937);
+            font-weight: 600;
+        }
+        
+        /* Compact Table for Recent Students */
+        .compact-table {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .compact-table .data-table {
+            min-width: auto;
+        }
+        
+        .compact-table .data-table th,
+        .compact-table .data-table td {
+            padding: 8px 12px;
+            font-size: 13px;
+        }
+        
+        .compact-table .data-table tbody tr {
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+        }
+        
+        .compact-table .data-table tbody tr:hover {
+            background: var(--bg-hover, #f3f4f6);
+        }
+        
+        @media (max-width: 768px) {
+            .dashboard-widgets-grid {
+                grid-template-columns: 1fr;
+                gap: 16px;
+            }
+            
+            .sign-in-out-buttons {
+                flex-direction: column;
+            }
+            
+            .sign-in-out-buttons .btn {
+                max-width: 100%;
+            }
+        }
+        
         /* Students Section - Mobile Responsive Design */
         .search-box {
             position: relative;
@@ -3109,28 +3585,80 @@
                     </div>
                 </div>
             </div>
-            <div class="content-card">
-                <div class="card-header">
-                    <h3 class="card-title">Recent Students</h3>
+            
+            <!-- Dashboard Widgets Grid -->
+            <div class="dashboard-widgets-grid">
+                <!-- Date, Year, and Semester Widget -->
+                <div class="content-card dashboard-widget">
+                    <div class="card-header">
+                        <h3 class="card-title">Academic Information</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="academic-info-item">
+                            <span class="info-label">Current Date:</span>
+                            <span class="info-value" id="dashboard-current-date">-</span>
+                        </div>
+                        <div class="academic-info-item">
+                            <span class="info-label">Academic Year:</span>
+                            <span class="info-value" id="dashboard-academic-year">-</span>
+                        </div>
+                        <div class="academic-info-item">
+                            <span class="info-label">Semester:</span>
+                            <span class="info-value" id="dashboard-semester">-</span>
+                        </div>
+                        <div class="sign-in-out-buttons">
+                            <button class="btn btn-primary btn-sm" id="sign-in-btn" disabled>Sign In</button>
+                            <button class="btn btn-secondary btn-sm" id="sign-out-btn" disabled>Sign Out</button>
+                        </div>
+                        <div class="coming-soon-note">Coming soon</div>
+                    </div>
                 </div>
-                <div class="card-body">
-                    <div class="table-container">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>Admission Number</th>
-                                    <th>Full Name</th>
-                                    <th>Date Added</th>
-                                </tr>
-                            </thead>
-                            <tbody id="dashboard-recent-students">
-                                <tr>
-                                    <td colspan="3" class="loading-row">
-                                        <i class="fas fa-spinner fa-spin"></i> Loading...
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
+                
+                <!-- Recent Students Widget (Compact) -->
+                <div class="content-card dashboard-widget">
+                    <div class="card-header">
+                        <h3 class="card-title">Recent Students</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-container compact-table">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Admission Number</th>
+                                        <th>Full Name</th>
+                                        <th>Date Added</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="dashboard-recent-students">
+                                    <tr>
+                                        <td colspan="3" class="loading-row">
+                                            <i class="fas fa-spinner fa-spin"></i> Loading...
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Department Widget -->
+                <div class="content-card dashboard-widget">
+                    <div class="card-header">
+                        <h3 class="card-title">Department</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="department-stat-item">
+                            <span class="stat-label">Total Units:</span>
+                            <span class="stat-value" id="dashboard-total-units">-</span>
+                        </div>
+                        <div class="department-stat-item">
+                            <span class="stat-label">Without Lecturer:</span>
+                            <span class="stat-value" id="dashboard-units-without-lecturer">-</span>
+                        </div>
+                        <div class="department-stat-item">
+                            <span class="stat-label">Without Course:</span>
+                            <span class="stat-value" id="dashboard-units-without-course">-</span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -3452,26 +3980,10 @@
                     </div>
                 </div>
                 <div class="card-body">
-                    <div class="table-container">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>Name</th>
-                                    <th>Email</th>
-                                    <th>Phone</th>
-                                    <th>Assigned Units</th>
-                                    <th>Status</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody id="lecturers-tbody">
-                                <tr>
-                                    <td colspan="6" class="loading-row">
-                                        <i class="fas fa-spinner fa-spin"></i> Loading...
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
+                    <div id="lecturers-cards-container" class="lecturers-grid">
+                        <div class="loading-row" style="text-align: center; padding: 60px 20px;">
+                            <i class="fas fa-spinner fa-spin"></i> Loading...
+                        </div>
                     </div>
                     <div class="pagination" id="lecturers-pagination"></div>
                 </div>
@@ -5719,33 +6231,46 @@
                     </div>
                     <div class="form-group">
                         <label class="form-label">Course</label>
-                        <select id="student-course" class="form-select">
-                            <option value="">Select Course</option>
-                            <!-- Courses will be loaded dynamically -->
-                        </select>
+                        <div id="student-course-wrapper" class="searchable-select-wrapper" style="position: relative;">
+                            <input type="text" 
+                                   id="student-course-search" 
+                                   class="form-input" 
+                                   placeholder="Search courses by name or code..."
+                                   autocomplete="off"
+                                   style="cursor: pointer;">
+                            <i class="fas fa-chevron-down" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--text-secondary);"></i>
+                            <select id="student-course" class="form-select" style="display: none;">
+                                <option value="">Select Course</option>
+                                <!-- Courses will be loaded dynamically -->
+                            </select>
+                            <div id="student-course-options" class="searchable-select-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px; margin-top: 4px; max-height: 300px; overflow-y: auto; z-index: 1000; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
+                                <div id="student-course-options-list" class="searchable-dropdown-list"></div>
+                            </div>
+                        </div>
                         <span class="form-help" id="student-course-help">Selecting a course will validate year of study against course duration</span>
+                        <span class="error-message" id="error-student-course"></span>
                     </div>
                     
-                    <!-- Ream Paper Field -->
+                    <!-- REAM and Sponsored Toggle Switches -->
                     <div class="form-group">
-                        <div class="form-check">
-                            <input type="checkbox" id="student-has-ream-paper" class="form-check-input">
-                            <label class="form-check-label" for="student-has-ream-paper">
-                                Has Ream Paper
-                            </label>
+                        <div class="form-row" style="display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start;">
+                            <div class="toggle-switch-group" style="flex: 1; min-width: 200px;">
+                                <label class="toggle-switch-label">
+                                    <input type="checkbox" id="student-has-ream-paper" class="toggle-switch-input">
+                                    <span class="toggle-switch-slider"></span>
+                                    <span class="toggle-switch-text">Has REAM Paper</span>
+                                </label>
+                                <span class="error-message" id="error-student-has-ream-paper"></span>
+                            </div>
+                            <div class="toggle-switch-group" style="flex: 1; min-width: 200px;">
+                                <label class="toggle-switch-label">
+                                    <input type="checkbox" id="student-is-sponsored" class="toggle-switch-input">
+                                    <span class="toggle-switch-slider"></span>
+                                    <span class="toggle-switch-text">Is Sponsored/Scholarship</span>
+                                </label>
+                                <span class="error-message" id="error-student-is-sponsored"></span>
+                            </div>
                         </div>
-                        <span class="error-message" id="error-student-has-ream-paper"></span>
-                    </div>
-                    
-                    <!-- Scholarship/Sponsorship Fields -->
-                    <div class="form-group">
-                        <div class="form-check">
-                            <input type="checkbox" id="student-is-sponsored" class="form-check-input">
-                            <label class="form-check-label" for="student-is-sponsored">
-                                Is Sponsored/Scholarship
-                            </label>
-                        </div>
-                        <span class="error-message" id="error-student-is-sponsored"></span>
                     </div>
                     
                     <div id="sponsorship-fields" style="display: none;">
@@ -6193,6 +6718,60 @@
                     </button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Lecturer Units Modal (for viewing assigned units) -->
+    <div class="modal" id="lecturer-units-modal">
+        <div class="modal-content modal-large">
+            <div class="modal-header">
+                <h2 class="modal-title" id="lecturer-units-modal-title">Lecturer Units</h2>
+                <button class="modal-close" onclick="closeLecturerUnitsModal()">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="lecturer-units-content">
+                    <div class="loading-state" style="text-align: center; padding: 40px;">
+                        <i class="fas fa-spinner fa-spin"></i> Loading units...
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" id="assign-new-units-btn" onclick="openAssignUnitsModal()" style="display: none;">
+                    <i class="fas fa-plus"></i> Assign New
+                </button>
+                <button type="button" class="btn btn-secondary" onclick="closeLecturerUnitsModal()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Assign Units Modal (for assigning new units) -->
+    <div class="modal" id="assign-units-modal">
+        <div class="modal-content modal-large">
+            <div class="modal-header">
+                <h2 class="modal-title">Assign Units to Lecturer</h2>
+                <button class="modal-close" onclick="closeAssignUnitsModal()">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="assign-units-content">
+                    <div class="loading-state" style="text-align: center; padding: 40px;">
+                        <i class="fas fa-spinner fa-spin"></i> Loading units...
+                    </div>
+                </div>
+                <div id="assign-units-pagination" style="margin-top: 20px; display: flex; justify-content: center; align-items: center; gap: 12px;"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeAssignUnitsModal()">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="assignSelectedUnits()" id="assign-units-btn">
+                    <span class="btn-text">Assign</span>
+                    <span class="btn-loader" style="display: none;">
+                        <i class="fas fa-spinner fa-spin"></i> Assigning...
+                    </span>
+                </button>
+            </div>
         </div>
     </div>
 
@@ -7546,6 +8125,9 @@
             
             // Load courses into dropdown
             await loadStudentCourseOptions();
+            
+            // Initialize searchable dropdown
+            initializeStudentCourseDropdown();
             
             // Get and set max semester based on college settings
             const maxSemesters = await getSemestersPerYear();

@@ -186,16 +186,10 @@ handler500 = 'education.views.server_error_view'
 BASE_URL = 'http://localhost:8000'  # Change to your production domain in production
 
 # Caching Configuration
-# For development: Use file-based cache (no external dependencies)
-# For production: Use Redis or Memcached
+# DISABLED: Using dummy cache backend to turn off caching
 CACHES = {
     'default': {
-        'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
-        'LOCATION': BASE_DIR / 'cache',
-        'TIMEOUT': 300,  # 5 minutes default cache timeout
-        'OPTIONS': {
-            'MAX_ENTRIES': 1000,  # Maximum number of cache entries
-        }
+        'BACKEND': 'django.core.cache.backends.dummy.DummyCache',
     }
 }
 

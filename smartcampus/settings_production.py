@@ -82,16 +82,11 @@ SECURE_HSTS_PRELOAD = True
 # Base URL for callbacks (used by Daraja M-Pesa)
 BASE_URL = config('BASE_URL', default='https://yourdomain.com')
 
-# Caching Configuration - Use Redis in production
+# Caching Configuration
+# DISABLED: Using dummy cache backend to turn off caching
 CACHES = {
     'default': {
-        'BACKEND': 'django_redis.cache.RedisCache',
-        'LOCATION': config('REDIS_URL', default='redis://127.0.0.1:6379/1'),
-        'OPTIONS': {
-            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
-        },
-        'KEY_PREFIX': 'smartcampus',
-        'TIMEOUT': 300,
+        'BACKEND': 'django.core.cache.backends.dummy.DummyCache',
     }
 }
 

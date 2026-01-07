@@ -24,11 +24,14 @@
 {% endblock %}
 
 {% block content %}
-<div class="content-card">
-    <div class="card-header">
-        <h3 class="card-title"><i class="fas fa-book"></i> Courses</h3>
-    </div>
-    <div class="card-body">
+<!-- Fee Structure Grid Layout -->
+<div class="fee-structure-grid">
+    <!-- Courses Widget -->
+    <div class="content-card fee-structure-widget">
+        <div class="card-header">
+            <h3 class="card-title"><i class="fas fa-book"></i> Courses</h3>
+        </div>
+        <div class="card-body">
         <!-- Search Box -->
         <div class="search-container" style="margin-bottom: 20px;">
             <div class="search-box" style="position: relative;">
@@ -89,6 +92,56 @@
                 <p>No courses found. Please create courses first.</p>
             </div>
         {% endif %}
+        </div>
+    </div>
+    
+    <!-- Defined Fee Times Widget -->
+    <div class="content-card fee-structure-widget">
+        <div class="card-header">
+            <h3 class="card-title"><i class="fas fa-list"></i> Defined Fee Items</h3>
+        </div>
+        <div class="card-body">
+            <div class="fee-times-table-container">
+                <table class="data-table" id="feeTimesTable">
+                    <thead>
+                        <tr>
+                            <th>Fee Item Name</th>
+                            <th>Description</th>
+                            <th>Created</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="feeTimesTableBody">
+                        {% if fee_items %}
+                            {% for fee_item in fee_items %}
+                            <tr data-fee-time-id="{{ fee_item.id }}">
+                                <td><strong>{{ fee_item.name }}</strong></td>
+                                <td>{{ fee_item.description|default:"-"|truncatewords:10 }}</td>
+                                <td>{{ fee_item.created_at|date:"M d, Y" }}</td>
+                                <td>
+                                    <div class="table-actions">
+                                        <button class="btn btn-sm btn-primary" onclick="editFeeTime({{ fee_item.id }})" title="Edit">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-danger" onclick="deleteFeeTime({{ fee_item.id }})" title="Delete">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="4" class="empty-state" style="text-align: center; padding: 40px;">
+                                    <i class="fas fa-inbox"></i>
+                                    <p>No fee items defined</p>
+                                </td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -228,6 +281,101 @@
 </div>
 
 <style>
+    /* Fee Structure Grid Layout */
+    .fee-structure-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        margin-bottom: 24px;
+    }
+    
+    .fee-structure-widget {
+        display: flex;
+        flex-direction: column;
+        min-height: 0; /* Allow flex children to shrink */
+    }
+    
+    .fee-structure-widget .card-body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        overflow: hidden;
+    }
+    
+    /* Fee Times Table Container - Scrollable */
+    .fee-times-table-container {
+        flex: 1;
+        overflow-y: auto;
+        max-height: 500px;
+        border: 1px solid var(--border-color, #e0e0e0);
+        border-radius: 8px;
+    }
+    
+    .fee-times-table-container .data-table {
+        margin: 0;
+        min-width: 100%;
+    }
+    
+    .fee-times-table-container .data-table thead {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: var(--bg-card-hover, #f5f5f5);
+    }
+    
+    .fee-times-table-container .data-table tbody tr:last-child td {
+        border-bottom: 1px solid var(--border-color, #e0e0e0);
+    }
+    
+    /* Table Actions */
+    .table-actions {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+    }
+    
+    .table-actions .btn {
+        padding: 4px 8px;
+        font-size: 12px;
+        min-width: auto;
+    }
+    
+    .table-actions .btn i {
+        margin: 0;
+    }
+    
+    /* Responsive Design */
+    @media (max-width: 1200px) {
+        .fee-structure-grid {
+            grid-template-columns: 1fr;
+            gap: 20px;
+        }
+        
+        .fee-times-table-container {
+            max-height: 400px;
+        }
+    }
+    
+    @media (max-width: 768px) {
+        .fee-structure-grid {
+            gap: 16px;
+        }
+        
+        .fee-times-table-container {
+            max-height: 300px;
+        }
+        
+        .table-actions {
+            flex-direction: column;
+            gap: 4px;
+        }
+        
+        .table-actions .btn {
+            width: 100%;
+        }
+    }
+    
     /* Dark theme support */
     .no-fee-structure {
         background-color: rgba(220, 53, 69, 0.1) !important;
@@ -971,6 +1119,78 @@ document.getElementById('feeItemsListDialog').addEventListener('click', function
         closeFeeItemsListDialog();
     }
 });
+
+// Defined Fee Items Management (UI Only)
+function editFeeTime(id) {
+    // UI-only function - no backend implementation
+    const row = document.querySelector(`#feeTimesTableBody tr[data-fee-time-id="${id}"]`);
+    if (row) {
+        const cells = row.querySelectorAll('td');
+        if (cells.length >= 3) {
+            const name = cells[0].textContent.trim();
+            const description = cells[1].textContent.trim();
+            const created = cells[2].textContent.trim();
+            
+            // Show toast with info message (UI-only demo)
+            if (typeof showToast === 'function') {
+                showToast('info', `Edit Fee Item: ${name}\nDescription: ${description}\nCreated: ${created}\n\nNote: This is a UI-only action. Backend implementation coming soon.`);
+            } else {
+                alert(`Edit Fee Item (ID: ${id})\n\nName: ${name}\nDescription: ${description}\nCreated: ${created}\n\nNote: This is a UI-only action. Backend implementation coming soon.`);
+            }
+        }
+    } else {
+        if (typeof showToast === 'function') {
+            showToast('error', `Fee item with ID ${id} not found.`);
+        } else {
+            alert(`Fee item with ID ${id} not found.`);
+        }
+    }
+}
+
+function deleteFeeTime(id) {
+    // UI-only function - no backend implementation
+    const row = document.querySelector(`#feeTimesTableBody tr[data-fee-time-id="${id}"]`);
+    if (!row) {
+        if (typeof showToast === 'function') {
+            showToast('error', `Fee item with ID ${id} not found.`);
+        } else {
+            alert(`Fee item with ID ${id} not found.`);
+        }
+        return;
+    }
+    
+    const cells = row.querySelectorAll('td');
+    const name = cells.length > 0 ? cells[0].textContent.trim() : 'Unknown';
+    
+    // Use confirm dialog for deletion confirmation, then show toast
+    if (confirm(`Are you sure you want to delete the fee item "${name}"? (ID: ${id})\n\nNote: This is a UI-only action. Backend implementation coming soon.`)) {
+        // Find and remove the row (UI-only demo)
+        row.remove();
+        if (typeof showToast === 'function') {
+            showToast('success', `Fee item "${name}" deleted (UI-only demo)`);
+        }
+        
+        // If no rows left, show empty state
+        const remainingRows = document.querySelectorAll('#feeTimesTableBody tr');
+        if (remainingRows.length === 0) {
+            document.getElementById('feeTimesTableBody').innerHTML = `
+                <tr>
+                    <td colspan="4" class="empty-state" style="text-align: center; padding: 40px;">
+                        <i class="fas fa-inbox"></i>
+                        <p>No fee items defined</p>
+                    </td>
+                </tr>
+            `;
+        }
+    } else {
+        if (typeof showToast === 'function') {
+            showToast('info', 'Deletion cancelled');
+        }
+    }
+}
+
+// Use the showToast function from common.js (already loaded)
+// If it doesn't exist, we'll use a fallback
 
 </script>
 {% endblock %}

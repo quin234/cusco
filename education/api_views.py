@@ -3937,12 +3937,40 @@ def api_dashboard_overview(request, college_slug):
                 'date': enrollment.enrolled_at.strftime('%Y-%m-%d') if enrollment.enrolled_at else None
             })
         
+        # Calculate units without lecturer
+        units_without_lecturer = CollegeUnit.objects.filter(
+            college=college,
+            assigned_lecturer__isnull=True
+        ).count()
+        
+        # Calculate units without course (units not assigned to any course)
+        from education.models import CollegeCourseUnit
+        units_in_courses = CollegeCourseUnit.objects.filter(
+            college=college
+        ).values_list('unit_id', flat=True).distinct()
+        units_without_course = CollegeUnit.objects.filter(
+            college=college
+        ).exclude(id__in=units_in_courses).count()
+        
+        # Get current date, academic year, and semester (mock data for now)
+        from datetime import date
+        current_date = date.today().strftime('%Y-%m-%d')
+        
+        # Try to get current academic year and semester from college settings or use defaults
+        current_academic_year = '2024/2025'  # Mock data
+        current_semester = '1'  # Mock data
+        
         return JsonResponse({
             'total_students': total_students,
             'total_departments': total_departments,
             'total_courses': total_courses,
             'total_lecturers': total_lecturers,
             'total_units': total_units,
+            'units_without_lecturer': units_without_lecturer,
+            'units_without_course': units_without_course,
+            'current_date': current_date,
+            'current_academic_year': current_academic_year,
+            'current_semester': current_semester,
             'recent_students': recent_students_list,
             'recent_activities': recent_activities
         })

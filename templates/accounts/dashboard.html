@@ -90,8 +90,10 @@
         <div class="card-header">
             <h3 class="card-title"><i class="fas fa-chart-bar"></i> Semester Comparison ({{ current_academic_year }})</h3>
         </div>
-        <div class="card-body">
-            <canvas id="semesterChart" height="80"></canvas>
+        <div class="card-body" style="padding-bottom: 12px;">
+            <div style="height: 200px; position: relative;">
+                <canvas id="semesterChart"></canvas>
+            </div>
             {% if growth_percentage != 0 %}
             <div class="growth-indicator">
                 <i class="fas fa-arrow-{% if growth_percentage > 0 %}up{% else %}down{% endif %}"></i>
@@ -110,8 +112,10 @@
         <div class="card-header">
             <h3 class="card-title"><i class="fas fa-chart-line"></i> Payment Trends (Last 6 Months)</h3>
         </div>
-        <div class="card-body">
-            <canvas id="monthlyTrendChart" height="80"></canvas>
+        <div class="card-body" style="padding-bottom: 12px;">
+            <div style="height: 200px; position: relative;">
+                <canvas id="monthlyTrendChart"></canvas>
+            </div>
         </div>
     </div>
 
@@ -186,43 +190,43 @@
 
 {% block extra_css %}
 <style>
-    /* Progress Bar Styles */
+    /* Progress Bar Styles - Compact */
     .progress-card {
-        margin-bottom: 24px;
+        margin-bottom: 16px;
     }
 
     .progress-section {
         display: flex;
         flex-direction: column;
-        gap: 24px;
+        gap: 16px;
     }
 
     .progress-info {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 6px;
     }
 
     .progress-label {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        font-size: 14px;
+        font-size: 13px;
         font-weight: 600;
         color: var(--text-primary);
     }
 
     .progress-percentage {
-        font-size: 16px;
+        font-size: 14px;
         font-weight: 700;
         color: var(--primary-color);
     }
 
     .progress-bar-container {
         width: 100%;
-        height: 32px;
+        height: 26px;
         background: var(--bg-card-hover);
-        border-radius: 16px;
+        border-radius: 13px;
         overflow: hidden;
         position: relative;
         border: 1px solid var(--border-color);
@@ -261,28 +265,32 @@
     }
 
     .progress-text {
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 600;
         color: #ffffff;
         text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
         z-index: 1;
     }
 
-    /* Growth Indicator */
+    /* Growth Indicator - Compact */
     .growth-indicator {
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin-top: 16px;
-        padding: 12px;
+        gap: 6px;
+        margin-top: 12px;
+        padding: 8px 12px;
         background: var(--bg-card-hover);
-        border-radius: 8px;
-        border-left: 4px solid var(--success-color);
+        border-radius: 6px;
+        border-left: 3px solid var(--success-color);
     }
 
     .growth-indicator i {
-        font-size: 18px;
+        font-size: 14px;
         color: var(--success-color);
+    }
+
+    .growth-text {
+        font-size: 12px;
     }
 
     .growth-text.positive {
@@ -299,57 +307,119 @@
         color: var(--danger-color);
     }
 
-    /* Projection Grid */
+    /* Projection Grid - Compact */
     .projection-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-        gap: 20px;
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        gap: 12px;
     }
 
     .projection-item {
-        padding: 20px;
+        padding: 14px;
         background: var(--bg-card-hover);
-        border-radius: 12px;
+        border-radius: 8px;
         border: 1px solid var(--border-color);
         text-align: center;
     }
 
     .projection-label {
-        font-size: 13px;
+        font-size: 11px;
         color: var(--text-secondary);
         text-transform: uppercase;
         letter-spacing: 0.5px;
-        margin-bottom: 12px;
+        margin-bottom: 8px;
+        line-height: 1.3;
     }
 
     .projection-value {
-        font-size: 28px;
+        font-size: 20px;
         font-weight: 700;
         color: var(--primary-color);
-        margin-bottom: 8px;
+        margin-bottom: 4px;
+        line-height: 1.2;
     }
 
     .projection-note {
-        font-size: 12px;
+        font-size: 11px;
         color: var(--text-muted);
+        line-height: 1.3;
     }
 
-    /* Chart Container */
+    /* Chart Container - Compact */
     .card-body canvas {
+        max-height: 200px;
+        width: 100% !important;
+        height: 100% !important;
+    }
+    
+    .card-body > div[style*="height: 200px"] {
+        max-height: 200px;
+        min-height: 180px;
+    }
+    
+    /* Card Header - Compact */
+    .card-header {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-color);
+    }
+    
+    .card-title {
+        font-size: 15px;
+        font-weight: 600;
+        margin: 0;
+    }
+    
+        .card-title i {
+        font-size: 14px;
+        margin-right: 8px;
+    }
+    
+    /* Compact Table Styles for Dashboard */
+    .content-card .table-container {
         max-height: 300px;
+        overflow-y: auto;
+    }
+    
+    .content-card .data-table {
+        font-size: 13px;
+    }
+    
+    .content-card .data-table th,
+    .content-card .data-table td {
+        padding: 8px 12px;
+    }
+    
+    .content-card .data-table thead {
+        position: sticky;
+        top: 0;
+        background: var(--bg-card);
+        z-index: 1;
     }
 
     @media (max-width: 768px) {
         .progress-section {
-            gap: 16px;
+            gap: 12px;
         }
 
         .progress-bar-container {
-            height: 28px;
+            height: 24px;
         }
 
         .projection-grid {
             grid-template-columns: 1fr;
+            gap: 10px;
+        }
+        
+        .card-body canvas {
+            max-height: 180px;
+        }
+        
+        .card-header {
+            padding: 10px 12px;
+        }
+        
+        .card-title {
+            font-size: 14px;
         }
     }
 </style>
@@ -380,7 +450,8 @@
             },
             options: {
                 responsive: true,
-                maintainAspectRatio: true,
+                maintainAspectRatio: false,
+                aspectRatio: 2.5,
                 plugins: {
                     legend: {
                         display: false
@@ -435,7 +506,8 @@
             },
             options: {
                 responsive: true,
-                maintainAspectRatio: true,
+                maintainAspectRatio: false,
+                aspectRatio: 2.5,
                 plugins: {
                     tooltip: {
                         callbacks: {

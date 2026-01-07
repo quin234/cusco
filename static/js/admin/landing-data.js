@@ -1703,54 +1703,76 @@
     }
 
     function renderLecturersTable() {
-        const tbody = document.getElementById('lecturers-tbody');
-        if (!tbody) return;
+        const container = document.getElementById('lecturers-cards-container');
+        if (!container) {
+            console.error('Lecturers cards container not found!');
+            return;
+        }
+        
+        console.log('Rendering lecturers as cards. Count:', state.lecturers.data.length);
 
         if (state.lecturers.data.length === 0) {
-            tbody.innerHTML = `
-                <tr>
-                    <td colspan="6" class="empty-state">
-                        <i class="fas fa-chalkboard-teacher"></i>
-                        <p>No lecturers found</p>
-                    </td>
-                </tr>
+            container.innerHTML = `
+                <div class="empty-state" style="grid-column: 1 / -1; text-align: center; padding: 60px 20px;">
+                    <i class="fas fa-chalkboard-teacher" style="font-size: 48px; margin-bottom: 16px; opacity: 0.5;"></i>
+                    <p>No lecturers found</p>
+                </div>
             `;
             return;
         }
 
         const isAdmin = window.IS_COLLEGE_ADMIN || false;
         
-        tbody.innerHTML = state.lecturers.data.map(lecturer => {
-            const isActive = lecturer.is_active !== false; // Default to true if not specified
+        container.innerHTML = state.lecturers.data.map(lecturer => {
+            // API returns status as 'active' or 'inactive' string
+            const isActive = lecturer.status === 'active' || (lecturer.is_active !== false && lecturer.status !== 'inactive');
             const statusClass = isActive ? 'badge-success' : 'badge-warning';
             const statusLabel = isActive ? 'Active' : 'Suspended';
             
             return `
-            <tr data-id="${lecturer.id}">
-                <td>${lecturer.full_name || '-'}</td>
-                <td>${lecturer.email || '-'}</td>
-                <td>${lecturer.phone || '-'}</td>
-                <td>${lecturer.assigned_units_count || 0}</td>
-                <td><span class="badge ${statusClass}">${statusLabel}</span></td>
-                <td class="actions">
-                    ${isAdmin ? `
-                        <button class="btn-icon btn-edit" onclick="editLecturer(${lecturer.id})" title="Edit">
+            <div class="lecturer-card" data-id="${lecturer.id}">
+                <div class="lecturer-card-body" onclick="viewLecturerUnits(${lecturer.id}, '${(lecturer.full_name || '').replace(/'/g, "&#39;")}')">
+                    <div class="lecturer-card-header">
+                        <div style="flex: 1;">
+                            <div class="lecturer-name">${lecturer.full_name || '-'}</div>
+                            <div class="lecturer-staff-number" style="font-size: 13px; color: var(--text-secondary, #6b7280); margin-top: 4px; margin-bottom: 8px;">
+                                <i class="fas fa-id-card" style="width: 16px; color: var(--text-light, #9ca3af);"></i>
+                                Staff #: ${lecturer.username || '-'}
+                            </div>
+                            ${lecturer.department || lecturer.department_name ? `
+                                <div class="lecturer-department" style="font-size: 13px; color: var(--text-secondary, #6b7280); margin-bottom: 8px;">
+                                    <i class="fas fa-building" style="width: 16px; color: var(--text-light, #9ca3af);"></i>
+                                    ${lecturer.department || lecturer.department_name || 'N/A'}
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                    <div class="lecturer-meta">
+                        <span class="lecturer-badge">
+                            <i class="fas fa-book"></i> ${lecturer.assigned_units_count || 0} unit${(lecturer.assigned_units_count || 0) !== 1 ? 's' : ''}
+                        </span>
+                        <span class="badge ${statusClass}">${statusLabel}</span>
+                    </div>
+                </div>
+                ${isAdmin ? `
+                    <div class="lecturer-card-actions">
+                        <button class="btn-icon btn-edit" onclick="event.stopPropagation(); editLecturer(${lecturer.id})" title="Edit">
                             <i class="fas fa-edit"></i>
                         </button>
+                        <button class="btn-icon btn-delete" onclick="event.stopPropagation(); deleteLecturer(${lecturer.id})" title="Delete">
+                            <i class="fas fa-trash"></i>
+                        </button>
                         ${isActive ? 
-                            `<button class="btn-icon btn-warning" onclick="updateLecturerStatus(${lecturer.id}, 'suspend')" title="Suspend">
+                            `<button class="btn-icon btn-warning" onclick="event.stopPropagation(); updateLecturerStatus(${lecturer.id}, 'suspend')" title="Suspend">
                                 <i class="fas fa-ban"></i>
                             </button>` :
-                            `<button class="btn-icon btn-success" onclick="updateLecturerStatus(${lecturer.id}, 'activate')" title="Activate">
+                            `<button class="btn-icon btn-success" onclick="event.stopPropagation(); updateLecturerStatus(${lecturer.id}, 'activate')" title="Activate">
                                 <i class="fas fa-check-circle"></i>
                             </button>`
                         }
-                        <button class="btn-icon btn-delete" onclick="deleteLecturer(${lecturer.id})" title="Delete">
-                            <i class="fas fa-trash"></i>
-                        </button>
-                    ` : '<span class="text-muted">View only</span>'}
-                </td>
-            </tr>
+                    </div>
+                ` : ''}
+            </div>
         `;
         }).join('');
     }
@@ -1781,6 +1803,437 @@
 
         container.innerHTML = html;
     }
+
+    // ==================== LECTURER UNITS MODAL ====================
+    
+    let currentLecturerId = null;
+    let currentLecturerName = '';
+    let assignedUnitsData = [];
+    let unitsForAssignment = {
+        data: [],
+        currentPage: 1,
+        totalPages: 1,
+        selectedUnits: new Set()
+    };
+
+    /**
+     * View lecturer's assigned units
+     */
+    async function viewLecturerUnits(lecturerId, lecturerName) {
+        currentLecturerId = lecturerId;
+        currentLecturerName = lecturerName;
+        
+        const modal = document.getElementById('lecturer-units-modal');
+        const title = document.getElementById('lecturer-units-modal-title');
+        const content = document.getElementById('lecturer-units-content');
+        const assignBtn = document.getElementById('assign-new-units-btn');
+        
+        if (!modal || !title || !content) return;
+        
+        title.textContent = `${lecturerName}'s Assigned Units`;
+        content.innerHTML = `
+            <div class="loading-state" style="text-align: center; padding: 40px;">
+                <i class="fas fa-spinner fa-spin"></i> Loading units...
+            </div>
+        `;
+        
+        // Show/hide Assign New button based on admin status
+        const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        if (assignBtn) {
+            assignBtn.style.display = isAdmin ? 'inline-block' : 'none';
+        }
+        
+        openModal('lecturer-units-modal');
+        
+        try {
+            await fetchLecturerUnits(lecturerId);
+        } catch (error) {
+            console.error('Error loading lecturer units:', error);
+            content.innerHTML = `
+                <div class="empty-state" style="text-align: center; padding: 40px;">
+                    <i class="fas fa-exclamation-triangle" style="font-size: 48px; margin-bottom: 16px; color: var(--warning-color, #f59e0b);"></i>
+                    <p>Failed to load units. Please try again.</p>
+                </div>
+            `;
+        }
+    }
+
+    /**
+     * Fetch units assigned to a lecturer
+     */
+    async function fetchLecturerUnits(lecturerId) {
+        const content = document.getElementById('lecturer-units-content');
+        if (!content) return;
+        
+        try {
+            // Use lecturer filter parameter for efficient querying
+            const params = new URLSearchParams({
+                lecturer: lecturerId
+            });
+            
+            const data = await apiCall(`units/?${params.toString()}`);
+            
+            if (data && data.results) {
+                assignedUnitsData = data.results;
+                renderLecturerUnits(assignedUnitsData);
+            } else {
+                assignedUnitsData = [];
+                renderLecturerUnits([]);
+            }
+        } catch (error) {
+            console.error('Error fetching lecturer units:', error);
+            throw error;
+        }
+    }
+
+    /**
+     * Render assigned units as cards
+     */
+    function renderLecturerUnits(units) {
+        const content = document.getElementById('lecturer-units-content');
+        if (!content) return;
+        
+        if (units.length === 0) {
+            content.innerHTML = `
+                <div class="empty-state" style="text-align: center; padding: 40px;">
+                    <i class="fas fa-book" style="font-size: 48px; margin-bottom: 16px; opacity: 0.5;"></i>
+                    <p>No units assigned to this lecturer</p>
+                </div>
+            `;
+            return;
+        }
+        
+        content.innerHTML = `
+            <div class="units-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px;">
+                ${units.map(unit => `
+                    <div class="unit-card" style="border: 1px solid var(--border-color, #e0e0e0); border-radius: 8px; padding: 20px; background: var(--bg-card, #ffffff); cursor: pointer; transition: all 0.2s;">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
+                            <div style="flex: 1;">
+                                <div style="font-weight: 600; color: var(--text-color, #1f2937); font-size: 16px; margin-bottom: 4px;">
+                                    ${(unit.code || '').toUpperCase()}
+                                </div>
+                                <div style="font-size: 14px; color: var(--text-secondary, #6b7280); margin-bottom: 8px;">
+                                    ${unit.name || ''}
+                                </div>
+                                ${unit.semester ? `
+                                    <div style="font-size: 12px; color: var(--text-secondary, #6b7280); margin-top: 8px;">
+                                        <i class="fas fa-calendar-alt" style="margin-right: 4px;"></i>
+                                        Semester ${unit.semester}
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    }
+
+    /**
+     * Open modal for assigning new units
+     */
+    async function openAssignUnitsModal() {
+        unitsForAssignment.selectedUnits.clear();
+        unitsForAssignment.currentPage = 1;
+        
+        const modal = document.getElementById('assign-units-modal');
+        const content = document.getElementById('assign-units-content');
+        
+        if (!modal || !content) return;
+        
+        content.innerHTML = `
+            <div class="loading-state" style="text-align: center; padding: 40px;">
+                <i class="fas fa-spinner fa-spin"></i> Loading units...
+            </div>
+        `;
+        
+        // Ensure this modal appears above the lecturer units modal
+        const lecturerModal = document.getElementById('lecturer-units-modal');
+        if (lecturerModal && lecturerModal.classList.contains('active')) {
+            modal.style.zIndex = '2001';
+            const modalContent = modal.querySelector('.modal-content');
+            if (modalContent) {
+                modalContent.style.zIndex = '2002';
+            }
+        }
+        
+        openModal('assign-units-modal');
+        
+        try {
+            await fetchUnitsForAssignment(1);
+        } catch (error) {
+            console.error('Error loading units for assignment:', error);
+            content.innerHTML = `
+                <div class="empty-state" style="text-align: center; padding: 40px;">
+                    <i class="fas fa-exclamation-triangle" style="font-size: 48px; margin-bottom: 16px; color: var(--warning-color, #f59e0b);"></i>
+                    <p>Failed to load units. Please try again.</p>
+                </div>
+            `;
+        }
+    }
+
+    /**
+     * Fetch units for assignment with pagination
+     */
+    async function fetchUnitsForAssignment(page = 1) {
+        const content = document.getElementById('assign-units-content');
+        const pagination = document.getElementById('assign-units-pagination');
+        
+        if (!content) return;
+        
+        try {
+            const params = new URLSearchParams({
+                page: page,
+                page_size: 12  // Show 12 units per page
+            });
+            
+            const data = await apiCall(`units/?${params.toString()}`);
+            
+            if (data) {
+                unitsForAssignment.data = data.results || [];
+                unitsForAssignment.currentPage = data.page || page;
+                unitsForAssignment.totalPages = data.total_pages || 1;
+                
+                renderUnitsForAssignment(unitsForAssignment.data, assignedUnitsData);
+                renderAssignUnitsPagination(pagination);
+            }
+        } catch (error) {
+            console.error('Error fetching units for assignment:', error);
+            throw error;
+        }
+    }
+
+    /**
+     * Render units for assignment with multi-select
+     */
+    function renderUnitsForAssignment(units, assignedUnits) {
+        const content = document.getElementById('assign-units-content');
+        if (!content) return;
+        
+        // Get IDs of already assigned units
+        const assignedUnitIds = new Set(assignedUnits.map(u => u.id));
+        
+        if (units.length === 0) {
+            content.innerHTML = `
+                <div class="empty-state" style="text-align: center; padding: 40px;">
+                    <i class="fas fa-book" style="font-size: 48px; margin-bottom: 16px; opacity: 0.5;"></i>
+                    <p>No units available</p>
+                </div>
+            `;
+            return;
+        }
+        
+        content.innerHTML = `
+            <div class="units-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px;">
+                ${units.map(unit => {
+                    const isAssigned = assignedUnitIds.has(unit.id);
+                    const isSelected = unitsForAssignment.selectedUnits.has(unit.id);
+                    
+                    return `
+                        <div class="unit-selection-card ${isAssigned ? 'already-assigned' : ''} ${isSelected ? 'selected' : ''}" 
+                             data-unit-id="${unit.id}"
+                             style="border: 2px solid ${isAssigned ? 'var(--border-color, #e0e0e0)' : isSelected ? 'var(--primary-color, #3b82f6)' : 'var(--border-color, #e0e0e0)'}; 
+                                    border-radius: 8px; 
+                                    padding: 16px; 
+                                    background: ${isAssigned ? 'var(--bg-light, #f3f4f6)' : isSelected ? 'rgba(59, 130, 246, 0.1)' : 'var(--bg-card, #ffffff)'}; 
+                                    cursor: ${isAssigned ? 'not-allowed' : 'pointer'}; 
+                                    transition: all 0.2s;
+                                    opacity: ${isAssigned ? '0.6' : '1'};"
+                             onclick="${isAssigned ? '' : `toggleUnitSelection(${unit.id})`}">
+                            <label style="display: flex; align-items: flex-start; cursor: ${isAssigned ? 'not-allowed' : 'pointer'}; width: 100%;">
+                                <input type="checkbox" 
+                                       name="selected-units" 
+                                       value="${unit.id}" 
+                                       ${isAssigned ? 'disabled' : ''}
+                                       ${isSelected ? 'checked' : ''}
+                                       onchange="toggleUnitSelection(${unit.id})"
+                                       onclick="event.stopPropagation();"
+                                       style="margin-right: 12px; width: 18px; height: 18px; cursor: ${isAssigned ? 'not-allowed' : 'pointer'}; flex-shrink: 0; margin-top: 2px;">
+                                <div style="flex: 1;">
+                                    ${isAssigned ? `
+                                        <div style="font-size: 11px; color: var(--text-light, #9ca3af); margin-bottom: 4px;">
+                                            <i class="fas fa-check-circle"></i> Already Assigned
+                                        </div>
+                                    ` : ''}
+                                    <div style="font-weight: 600; color: var(--text-color, #1f2937); font-size: 16px; margin-bottom: 4px;">
+                                        ${(unit.code || '').toUpperCase()}
+                                    </div>
+                                    <div style="font-size: 14px; color: var(--text-secondary, #6b7280); margin-bottom: 8px;">
+                                        ${unit.name || ''}
+                                    </div>
+                                    ${unit.semester ? `
+                                        <div style="font-size: 12px; color: var(--text-secondary, #6b7280); margin-top: 8px;">
+                                            <i class="fas fa-calendar-alt" style="margin-right: 4px;"></i>
+                                            Semester ${unit.semester}
+                                        </div>
+                                    ` : ''}
+                                </div>
+                            </label>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        `;
+    }
+
+    /**
+     * Toggle unit selection
+     */
+    function toggleUnitSelection(unitId) {
+        if (unitsForAssignment.selectedUnits.has(unitId)) {
+            unitsForAssignment.selectedUnits.delete(unitId);
+        } else {
+            unitsForAssignment.selectedUnits.add(unitId);
+        }
+        
+        // Re-render to update visual state
+        renderUnitsForAssignment(unitsForAssignment.data, assignedUnitsData);
+    }
+
+    /**
+     * Render pagination for assign units modal
+     */
+    function renderAssignUnitsPagination(container) {
+        if (!container) return;
+        
+        if (unitsForAssignment.totalPages <= 1) {
+            container.innerHTML = '';
+            return;
+        }
+        
+        let html = '';
+        if (unitsForAssignment.currentPage > 1) {
+            html += `<button class="btn-pagination" onclick="loadAssignUnitsPage(${unitsForAssignment.currentPage - 1})">
+                <i class="fas fa-chevron-left"></i> Previous
+            </button>`;
+        }
+        
+        html += `<span class="page-info">Page ${unitsForAssignment.currentPage} of ${unitsForAssignment.totalPages}</span>`;
+        
+        if (unitsForAssignment.currentPage < unitsForAssignment.totalPages) {
+            html += `<button class="btn-pagination" onclick="loadAssignUnitsPage(${unitsForAssignment.currentPage + 1})">
+                Next <i class="fas fa-chevron-right"></i>
+            </button>`;
+        }
+        
+        container.innerHTML = html;
+    }
+
+    /**
+     * Load page for assign units
+     */
+    async function loadAssignUnitsPage(page) {
+        await fetchUnitsForAssignment(page);
+    }
+
+    /**
+     * Assign selected units to lecturer
+     */
+    async function assignSelectedUnits() {
+        if (!currentLecturerId) {
+            showToast('error', 'No lecturer selected');
+            return;
+        }
+        
+        if (unitsForAssignment.selectedUnits.size === 0) {
+            showToast('error', 'Please select at least one unit');
+            return;
+        }
+        
+        const btn = document.getElementById('assign-units-btn');
+        const btnText = btn.querySelector('.btn-text');
+        const btnLoader = btn.querySelector('.btn-loader');
+        
+        btn.disabled = true;
+        btnText.style.display = 'none';
+        btnLoader.style.display = 'inline-block';
+        
+        try {
+            const unitIds = Array.from(unitsForAssignment.selectedUnits);
+            let successCount = 0;
+            let errorCount = 0;
+            
+            // Assign each unit
+            for (const unitId of unitIds) {
+                try {
+                    await apiCall(`units/`, {
+                        method: 'PUT',
+                        body: JSON.stringify({
+                            id: unitId,
+                            assigned_lecturer_id: currentLecturerId
+                        })
+                    });
+                    successCount++;
+                } catch (error) {
+                    console.error(`Error assigning unit ${unitId}:`, error);
+                    errorCount++;
+                }
+            }
+            
+            if (successCount > 0) {
+                showToast('success', `Successfully assigned ${successCount} unit${successCount !== 1 ? 's' : ''} to ${currentLecturerName}`);
+                
+                // Close assign units modal with smooth transition
+                closeAssignUnitsModal();
+                
+                // Small delay to allow modal close animation
+                await new Promise(resolve => setTimeout(resolve, 300));
+                
+                // Refresh assigned units list
+                await fetchLecturerUnits(currentLecturerId);
+                
+                // Refresh lecturers list to update counts
+                await fetchLecturers(state.lecturers.currentPage);
+            }
+            
+            if (errorCount > 0) {
+                showToast('warning', `${errorCount} unit${errorCount !== 1 ? 's' : ''} could not be assigned`);
+            }
+        } catch (error) {
+            console.error('Error assigning units:', error);
+            showToast('error', 'Failed to assign units. Please try again.');
+        } finally {
+            btn.disabled = false;
+            btnText.style.display = 'inline-block';
+            btnLoader.style.display = 'none';
+        }
+    }
+
+    /**
+     * Close lecturer units modal
+     */
+    function closeLecturerUnitsModal() {
+        closeModal('lecturer-units-modal');
+        currentLecturerId = null;
+        currentLecturerName = '';
+        assignedUnitsData = [];
+    }
+
+    /**
+     * Close assign units modal
+     */
+    function closeAssignUnitsModal() {
+        const modal = document.getElementById('assign-units-modal');
+        if (modal) {
+            // Reset z-index when closing
+            modal.style.zIndex = '';
+            const modalContent = modal.querySelector('.modal-content');
+            if (modalContent) {
+                modalContent.style.zIndex = '';
+            }
+        }
+        closeModal('assign-units-modal');
+        unitsForAssignment.selectedUnits.clear();
+    }
+
+    // Export functions to window
+    window.viewLecturerUnits = viewLecturerUnits;
+    window.openAssignUnitsModal = openAssignUnitsModal;
+    window.closeLecturerUnitsModal = closeLecturerUnitsModal;
+    window.closeAssignUnitsModal = closeAssignUnitsModal;
+    window.toggleUnitSelection = toggleUnitSelection;
+    window.loadAssignUnitsPage = loadAssignUnitsPage;
+    window.assignSelectedUnits = assignSelectedUnits;
 
     // ==================== ENROLLMENTS ====================
 
@@ -2248,17 +2701,71 @@
         document.getElementById('dashboard-lecturers-status').textContent = 'Active';
         document.getElementById('dashboard-lecturers-status').className = 'card-change positive';
 
-        // Update recent students table
+        // Update Date/Year/Semester widget
+        const currentDateEl = document.getElementById('dashboard-current-date');
+        if (currentDateEl) {
+            const dateStr = data.current_date || new Date().toISOString().split('T')[0];
+            const dateObj = new Date(dateStr);
+            currentDateEl.textContent = dateObj.toLocaleDateString('en-US', { 
+                year: 'numeric', 
+                month: 'short', 
+                day: 'numeric' 
+            });
+        }
+        
+        const academicYearEl = document.getElementById('dashboard-academic-year');
+        if (academicYearEl) {
+            academicYearEl.textContent = data.current_academic_year || '-';
+        }
+        
+        const semesterEl = document.getElementById('dashboard-semester');
+        if (semesterEl) {
+            semesterEl.textContent = data.current_semester || '-';
+        }
+
+        // Update Department widget
+        const totalUnitsEl = document.getElementById('dashboard-total-units');
+        if (totalUnitsEl) {
+            totalUnitsEl.textContent = data.total_units || 0;
+        }
+        
+        const unitsWithoutLecturerEl = document.getElementById('dashboard-units-without-lecturer');
+        if (unitsWithoutLecturerEl) {
+            unitsWithoutLecturerEl.textContent = data.units_without_lecturer || 0;
+        }
+        
+        const unitsWithoutCourseEl = document.getElementById('dashboard-units-without-course');
+        if (unitsWithoutCourseEl) {
+            unitsWithoutCourseEl.textContent = data.units_without_course || 0;
+        }
+
+        // Update recent students table with clickable rows
         const tbody = document.getElementById('dashboard-recent-students');
         if (tbody) {
             if (data.recent_students && data.recent_students.length > 0) {
                 tbody.innerHTML = data.recent_students.map(student => `
-                    <tr>
+                    <tr class="clickable-row" data-student-id="${student.id}" style="cursor: pointer;">
                         <td>${student.admission_number || '-'}</td>
                         <td>${student.full_name || '-'}</td>
                         <td>${student.created_at || '-'}</td>
                     </tr>
                 `).join('');
+                
+                // Add click handlers to rows
+                tbody.querySelectorAll('.clickable-row').forEach(row => {
+                    row.addEventListener('click', function(e) {
+                        const studentId = this.getAttribute('data-student-id');
+                        if (studentId && typeof window.viewStudentDetails === 'function') {
+                            // Check if user can edit (Principal, Reception, Registrar)
+                            const userRole = window.USER_ROLE || '';
+                            const canEdit = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
+                            
+                            // Call viewStudentDetails with the student ID
+                            // The function will handle read-only vs editable mode
+                            window.viewStudentDetails(parseInt(studentId), e);
+                        }
+                    });
+                });
             } else {
                 tbody.innerHTML = `
                     <tr>
@@ -2283,6 +2790,20 @@
     // ==================== UTILITY FUNCTIONS ====================
 
     function showLoadingState(type) {
+        // Special handling for lecturers (card-based layout)
+        if (type === 'lecturers') {
+            const container = document.getElementById('lecturers-cards-container');
+            if (container) {
+                container.innerHTML = `
+                    <div class="loading-row" style="grid-column: 1 / -1; text-align: center; padding: 60px 20px;">
+                        <i class="fas fa-spinner fa-spin"></i> Loading...
+                    </div>
+                `;
+            }
+            return;
+        }
+        
+        // Default table-based loading state
         const tbody = document.getElementById(`${type}-tbody`);
         if (tbody) {
             tbody.innerHTML = `
@@ -2296,7 +2817,8 @@
     }
 
     function hideLoadingState(type) {
-        // Loading state is cleared when table is rendered
+        // Loading state is cleared when table/cards are rendered
+        // No action needed here as render functions replace the content
     }
 
     function closeModal(modalId) {
@@ -2328,11 +2850,36 @@
             return;
         }
         
-        const student = state.students.data.find(s => s.id === id);
+        // Check if user can edit (Principal, Reception, Registrar)
+        const userRole = window.USER_ROLE || '';
+        const canEdit = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
+        
+        // Try to find student in state first, otherwise fetch from API
+        let student = state.students.data.find(s => s.id === id);
+        
+        if (!student) {
+            // Fetch student data from API
+            try {
+                const response = await apiCall(`students/${id}/`);
+                if (response) {
+                    student = response;
+                }
+            } catch (error) {
+                console.error('Error fetching student details:', error);
+                showToast('error', 'Failed to load student details');
+                return;
+            }
+        }
+        
         if (student) {
-            // Set view mode flag
-            document.getElementById('student-form').dataset.viewMode = 'true';
-            document.getElementById('student-form').dataset.editId = '';
+            // Set view mode flag based on permissions
+            if (canEdit) {
+                document.getElementById('student-form').dataset.viewMode = '';
+                document.getElementById('student-form').dataset.editId = id;
+            } else {
+                document.getElementById('student-form').dataset.viewMode = 'true';
+                document.getElementById('student-form').dataset.editId = '';
+            }
             
             // Load courses first before setting the value
             if (typeof loadStudentCourseOptions === 'function') {
@@ -2350,24 +2897,33 @@
             document.getElementById('student-current-semester').value = student.current_semester || '';
             document.getElementById('student-course').value = student.course_id || '';
             
-            // Make all fields read-only
-            document.getElementById('student-admission-number').disabled = true;
-            document.getElementById('student-full-name').disabled = true;
-            document.getElementById('student-email').disabled = true;
-            document.getElementById('student-phone').disabled = true;
-            document.getElementById('student-gender').disabled = true;
-            document.getElementById('student-year').disabled = true;
-            document.getElementById('student-date-of-birth').disabled = true;
-            document.getElementById('student-current-semester').disabled = true;
-            document.getElementById('student-course').disabled = true;
+            // Enable/disable fields based on permissions
+            const fieldsToToggle = [
+                'student-admission-number',
+                'student-full-name',
+                'student-email',
+                'student-phone',
+                'student-gender',
+                'student-year',
+                'student-date-of-birth',
+                'student-current-semester',
+                'student-course'
+            ];
+            
+            fieldsToToggle.forEach(fieldId => {
+                const field = document.getElementById(fieldId);
+                if (field) {
+                    field.disabled = !canEdit;
+                }
+            });
             
             // Update modal title
-            document.getElementById('student-modal-title').textContent = 'Student Details';
+            document.getElementById('student-modal-title').textContent = canEdit ? 'Edit Student' : 'Student Details';
             
-            // Hide submit button, show only close button
+            // Show/hide submit button based on permissions
             const submitButton = document.querySelector('#student-form button[type="submit"]');
             if (submitButton) {
-                submitButton.style.display = 'none';
+                submitButton.style.display = canEdit ? 'inline-block' : 'none';
             }
             
             openModal('student-modal');
