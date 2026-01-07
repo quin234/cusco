@@ -375,6 +375,9 @@
         }
 
         const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         
         tbody.innerHTML = state.students.data.map(student => {
             const status = student.status || 'active';
@@ -396,7 +399,7 @@
                 <td>${courseName}</td>
                 <td><span class="badge ${statusClass}">${statusLabel}</span></td>
                 <td class="actions" onclick="event.stopPropagation();">
-                    ${isAdmin ? `
+                    ${canEditStudents ? `
                         <button class="btn-icon btn-edit" onclick="editStudent(${student.id})" title="Edit">
                             <i class="fas fa-edit"></i>
                         </button>
@@ -569,6 +572,9 @@
         }
 
         const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         
         tbody.innerHTML = state.courses.data.map(course => `
             <tr data-id="${course.id}">
@@ -789,6 +795,9 @@
         detailContent.dataset.unitId = unit.id;
 
         const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
 
         let coursesHtml = '';
         if (unit.course_assignments && unit.course_assignments.length > 0) {
@@ -1255,6 +1264,9 @@
         }
 
         const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         
         tbody.innerHTML = state.units.data.map(unit => `
             <tr data-id="${unit.id}">
@@ -1444,6 +1456,9 @@
         }
 
         const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         
         // Render as expandable cards
         tbody.innerHTML = state.departments.data.map(dept => {
@@ -1722,6 +1737,9 @@
         }
 
         const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         
         container.innerHTML = state.lecturers.data.map(lecturer => {
             // API returns status as 'active' or 'inactive' string
@@ -1839,6 +1857,9 @@
         
         // Show/hide Assign New button based on admin status
         const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         if (assignBtn) {
             assignBtn.style.display = isAdmin ? 'inline-block' : 'none';
         }
@@ -2756,12 +2777,9 @@
                     row.addEventListener('click', function(e) {
                         const studentId = this.getAttribute('data-student-id');
                         if (studentId && typeof window.viewStudentDetails === 'function') {
-                            // Check if user can edit (Principal, Reception, Registrar)
-                            const userRole = window.USER_ROLE || '';
-                            const canEdit = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
-                            
                             // Call viewStudentDetails with the student ID
                             // The function will handle read-only vs editable mode
+                            // Lecturer and Accounts_officer will have view-only access
                             window.viewStudentDetails(parseInt(studentId), e);
                         }
                     });
@@ -2850,7 +2868,8 @@
             return;
         }
         
-        // Check if user can edit (Principal, Reception, Registrar)
+        // Check if user can edit (Principal, Reception, Registrar only)
+        // Lecturer and Accounts_officer have view-only access
         const userRole = window.USER_ROLE || '';
         const canEdit = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         
@@ -2931,6 +2950,20 @@
     };
     
     window.editStudent = async (id) => {
+        // Check if user can edit (Principal, Reception, Registrar only)
+        // Lecturer and Accounts_officer have view-only access
+        const userRole = window.USER_ROLE || '';
+        const canEdit = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
+        
+        if (!canEdit) {
+            showToast('error', 'You do not have permission to edit student data');
+            // Instead, open in view mode
+            if (typeof window.viewStudentDetails === 'function') {
+                window.viewStudentDetails(id, null);
+            }
+            return;
+        }
+        
         const student = state.students.data.find(s => s.id === id);
         if (student) {
             // Remove view mode flag
@@ -3160,45 +3193,27 @@
             document.getElementById('lecturer-email').value = lecturer.email || '';
             document.getElementById('lecturer-phone').value = lecturer.phone || '';
             
-            // Handle role field (only for college admins)
-            const isAdmin = window.IS_COLLEGE_ADMIN || false;
+            // Handle role field - always show as read-only "Lecturer" for lecturers
             const roleGroup = document.getElementById('lecturer-role-group');
-            const roleSelect = document.getElementById('lecturer-role');
+            const roleInput = document.getElementById('lecturer-role');
             const roleBadge = document.getElementById('lecturer-role-badge');
-            const currentUserId = window.CURRENT_USER_ID || null;
-            const isEditingSelf = currentUserId && parseInt(currentUserId) === parseInt(id);
             
-            if (isAdmin && roleGroup && roleSelect && roleBadge) {
-                // Show role field
-                roleGroup.style.display = 'block';
-                
-                // Set current role
-                const currentRole = lecturer.role || 'lecturer';
-                roleSelect.value = currentRole;
-                
-                // Store original role for comparison
-                roleSelect.dataset.originalRole = currentRole;
-                document.getElementById('lecturer-form').dataset.originalRole = currentRole;
-                
-                // Update badge
-                updateLecturerRoleBadge(currentRole);
-                
-                // Disable if editing own account
-                if (isEditingSelf) {
-                    roleSelect.disabled = true;
-                    roleSelect.title = 'You cannot change your own role';
+            // Check if the user being edited is a lecturer
+            const isLecturer = lecturer.role === 'lecturer';
+            
+            if (roleGroup && roleInput && roleBadge) {
+                if (isLecturer) {
+                    // Show role field as read-only for lecturers
+                    roleGroup.style.display = 'block';
+                    roleInput.value = 'Lecturer';
+                    roleInput.readOnly = true;
+                    roleInput.disabled = false; // Keep enabled for styling, but readonly prevents editing
+                    roleBadge.textContent = 'Lecturer';
+                    roleBadge.className = 'badge badge-info';
                 } else {
-                    roleSelect.disabled = false;
-                    roleSelect.title = '';
+                    // Hide role field for non-lecturers (e.g., reception, college_admin)
+                    roleGroup.style.display = 'none';
                 }
-                
-                // Set up role change detection (remove existing listener first to avoid duplicates)
-                const newRoleSelect = roleSelect.cloneNode(true);
-                roleSelect.parentNode.replaceChild(newRoleSelect, roleSelect);
-                newRoleSelect.addEventListener('change', handleLecturerRoleChange);
-            } else if (roleGroup) {
-                // Hide role field for non-admins
-                roleGroup.style.display = 'none';
             }
             
             // Hide confirmation initially

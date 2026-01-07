@@ -880,6 +880,38 @@ def fee_item_edit(request, fee_item_id):
         }, status=400)
 
 
+@login_required
+@director_required
+@require_http_methods(["POST"])
+def fee_item_delete(request, fee_item_id):
+    """Delete an existing fee item - Director only"""
+    fee_item = get_object_or_404(FeeItem, pk=fee_item_id)
+    
+    try:
+        # Check if fee item is used in any course fee structures
+        from accounts.models import CourseFeeStructure
+        usage_count = CourseFeeStructure.objects.filter(fee_item=fee_item).count()
+        
+        if usage_count > 0:
+            return JsonResponse({
+                'success': False,
+                'message': f'Cannot delete fee item "{fee_item.name}" because it is used in {usage_count} course fee structure(s). Please remove it from all course fee structures first.'
+            }, status=400)
+        
+        fee_item_name = fee_item.name
+        fee_item.delete()
+        
+        return JsonResponse({
+            'success': True,
+            'message': f'Fee item "{fee_item_name}" deleted successfully!'
+        })
+    except Exception as e:
+        return JsonResponse({
+            'success': False,
+            'message': f'Error deleting fee item: {str(e)}'
+        }, status=400)
+
+
 # Payment Views
 @login_required
 @college_required

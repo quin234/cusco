@@ -30,7 +30,7 @@ from superadmin.models import CollegePaymentConfig, CollegePayment
 from .middleware import (
     college_required, super_admin_required, college_admin_required, lecturer_required
 )
-from .decorators import ensure_college_access, verify_college_access, get_college_from_slug, student_required, director_required
+from .decorators import ensure_college_access, verify_college_access, get_college_from_slug, student_required, director_required, can_manage_students
 from .forms import (
     CollegeRegistrationForm, UserRegistrationForm, StudentForm,
     CollegeCourseForm, CollegeUnitForm, EnrollmentForm, ResultForm,
@@ -1494,7 +1494,7 @@ def student_list(request):
 
 
 @login_required
-@college_admin_required
+@can_manage_students
 def student_create(request):
     """Create new student"""
     college = request.user.college

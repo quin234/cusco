@@ -11,12 +11,12 @@
     {% if request.user.is_director or request.user.is_principal or request.user.is_accounts_officer %}
     {% if request.user.is_principal or request.user.is_accounts_officer %}
     <button class="btn btn-secondary" onclick="openFeeItemsListDialog()">
-        <i class="fas fa-list"></i> View Fee Items
+        <i class="fas fa-list"></i> View Fee Components
     </button>
     {% endif %}
     {% if request.user.is_director %}
     <button class="btn btn-primary" onclick="openFeeItemDialog()">
-        <i class="fas fa-plus"></i> New Fee Item
+        <i class="fas fa-plus"></i> New Fee Component
     </button>
     {% endif %}
     {% endif %}
@@ -95,17 +95,17 @@
         </div>
     </div>
     
-    <!-- Defined Fee Times Widget -->
+    <!-- Defined Fee Components Widget -->
     <div class="content-card fee-structure-widget">
         <div class="card-header">
-            <h3 class="card-title"><i class="fas fa-list"></i> Defined Fee Items</h3>
+            <h3 class="card-title"><i class="fas fa-list"></i> Defined Fee Components</h3>
         </div>
         <div class="card-body">
             <div class="fee-times-table-container">
                 <table class="data-table" id="feeTimesTable">
                     <thead>
                         <tr>
-                            <th>Fee Item Name</th>
+                            <th>Fee Component Name</th>
                             <th>Description</th>
                             <th>Created</th>
                             <th>Actions</th>
@@ -134,7 +134,7 @@
                             <tr>
                                 <td colspan="4" class="empty-state" style="text-align: center; padding: 40px;">
                                     <i class="fas fa-inbox"></i>
-                                    <p>No fee items defined</p>
+                                    <p>No fee components defined</p>
                                 </td>
                             </tr>
                         {% endif %}
@@ -180,7 +180,7 @@
                 
                 <div id="feeItemsContainer">
                     <div class="loading-state" style="display: none;">
-                        <i class="fas fa-spinner fa-spin"></i> Loading fee items...
+                        <i class="fas fa-spinner fa-spin"></i> Loading fee components...
                     </div>
                     <div class="empty-state" id="selectSemesterPrompt">
                         <i class="fas fa-info-circle"></i>
@@ -193,7 +193,7 @@
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <div>
                             <strong style="font-size: 16px; color: var(--text-primary, #1a1a1a);">Total Fee Amount:</strong>
-                            <small style="display: block; color: var(--text-gray, #666); margin-top: 4px;">Sum of all fee items for this semester</small>
+                            <small style="display: block; color: var(--text-gray, #666); margin-top: 4px;">Sum of all defined fee components for this semester</small>
                         </div>
                         <div style="font-size: 24px; font-weight: 700; color: var(--primary-blue, #007bff);">
                             KES <span id="feeTotalAmount">0.00</span>
@@ -217,11 +217,11 @@
     </div>
 </div>
 
-<!-- Fee Item Management Dialog -->
+<!-- Fee Component Management Dialog -->
 <div id="feeItemDialog" class="modal-overlay" style="display: none;">
     <div class="modal-dialog" style="max-width: 600px;">
         <div class="modal-header">
-            <h3 class="modal-title" id="feeItemDialogTitle">Add Fee Item</h3>
+            <h3 class="modal-title" id="feeItemDialogTitle">Add Fee Component</h3>
             <button class="modal-close" onclick="closeFeeItemDialog()">
                 <i class="fas fa-times"></i>
             </button>
@@ -233,31 +233,31 @@
                         <i class="fas fa-tag"></i> Name <span style="color: #dc3545;">*</span>
                     </label>
                     <input type="text" id="feeItemName" class="form-input" required placeholder="e.g., Tuition Fee" />
-                    <small class="form-text">Name of the fee item (required)</small>
+                    <small class="form-text">Name of the fee component (required)</small>
                 </div>
                 <div class="form-group">
                     <label class="form-label">
                         <i class="fas fa-align-left"></i> Description
                     </label>
-                    <textarea id="feeItemDescription" class="form-input" rows="3" placeholder="Optional description of what this fee item covers"></textarea>
-                    <small class="form-text">Optional description of the fee item</small>
+                    <textarea id="feeItemDescription" class="form-input" rows="3" placeholder="Optional description of what this fee component covers"></textarea>
+                    <small class="form-text">Optional description of the fee component</small>
                 </div>
             </form>
         </div>
         <div class="modal-footer">
             <button type="button" class="btn btn-secondary" onclick="closeFeeItemDialog()">Cancel</button>
             <button type="button" class="btn btn-primary" onclick="saveFeeItem()">
-                <i class="fas fa-save"></i> Save Fee Item
+                <i class="fas fa-save"></i> Save Fee Component
             </button>
         </div>
     </div>
 </div>
 
-<!-- Fee Items List Dialog -->
+<!-- Fee Components List Dialog -->
 <div id="feeItemsListDialog" class="modal-overlay" style="display: none;">
     <div class="modal-dialog" style="max-width: 700px;">
         <div class="modal-header">
-            <h3 class="modal-title">Fee Items</h3>
+            <h3 class="modal-title">Fee Components</h3>
             <button class="modal-close" onclick="closeFeeItemsListDialog()">
                 <i class="fas fa-times"></i>
             </button>
@@ -265,7 +265,7 @@
         <div class="modal-body">
             <div id="feeItemsListContainer">
                 <div class="loading-state">
-                    <i class="fas fa-spinner fa-spin"></i> Loading fee items...
+                    <i class="fas fa-spinner fa-spin"></i> Loading fee components...
                 </div>
             </div>
         </div>
@@ -273,7 +273,7 @@
             <button type="button" class="btn btn-secondary" onclick="closeFeeItemsListDialog()">Close</button>
             {% if request.user.is_director %}
             <button type="button" class="btn btn-primary" onclick="openFeeItemDialog()">
-                <i class="fas fa-plus"></i> Add New Fee Item
+                <i class="fas fa-plus"></i> Add New Fee Component
             </button>
             {% endif %}
         </div>
@@ -683,7 +683,9 @@ let currentSemesterNumber = null;
 function openFeeStructureDialog(courseId, courseName) {
     // Check if user is director - prevent non-directors from opening dialog
     {% if not request.user.is_director %}
-    alert('Access Denied: Only Directors can edit fee structure.');
+    if (typeof showToast === 'function') {
+        showToast('error', 'Access Denied: Only Directors can edit fee structure.');
+    }
     return;
     {% endif %}
     
@@ -693,7 +695,9 @@ function openFeeStructureDialog(courseId, courseName) {
     // Get course data from the table
     const courseRow = document.querySelector(`tr[data-course-id="${courseId}"]`);
     if (!courseRow) {
-        alert('Course data not found');
+        if (typeof showToast === 'function') {
+            showToast('error', 'Course data not found');
+        }
         return;
     }
     
@@ -773,7 +777,7 @@ function loadFeeStructureForSemester() {
     currentSemesterNumber = semesterNumber;
     
     const container = document.getElementById('feeItemsContainer');
-    container.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading fee items...</div>';
+    container.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading fee components...</div>';
     
     fetch(`/accounts/fee-structure/course/${currentCourseId}/?semester_number=${semesterNumber}`)
         .then(response => response.json())
@@ -818,7 +822,7 @@ function loadFeeStructureForSemester() {
                 document.getElementById('feeTotalContainer').style.display = 'block';
                 calculateTotal();
             } else {
-                container.innerHTML = '<div class="empty-state"><p>No fee items found. Please create fee items first.</p></div>';
+                container.innerHTML = '<div class="empty-state"><p>No fee components found. Please create fee components first.</p></div>';
                 document.getElementById('feeTotalContainer').style.display = 'none';
             }
         })
@@ -875,12 +879,16 @@ function closeFeeStructureDialog() {
 
 function saveFeeStructure() {
     if (!currentCourseId) {
-        alert('No course selected');
+        if (typeof showToast === 'function') {
+            showToast('error', 'No course selected');
+        }
         return;
     }
     
     if (!currentSemesterNumber) {
-        alert('Please select a semester first');
+        if (typeof showToast === 'function') {
+            showToast('error', 'Please select a semester first');
+        }
         return;
     }
     
@@ -916,16 +924,22 @@ function saveFeeStructure() {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            alert(data.message);
+            if (typeof showToast === 'function') {
+                showToast('success', data.message);
+            }
             // Reload fee structure for current semester to show saved values
             loadFeeStructureForSemester();
         } else {
-            alert('Error: ' + data.message);
+            if (typeof showToast === 'function') {
+                showToast('error', data.message);
+            }
         }
     })
     .catch(error => {
         console.error('Error saving fee structure:', error);
-        alert('Error saving fee structure. Please try again.');
+        if (typeof showToast === 'function') {
+            showToast('error', 'Error saving fee structure. Please try again.');
+        }
     })
     .finally(() => {
         saveButton.innerHTML = originalText;
@@ -973,8 +987,8 @@ function openFeeItemDialog(feeItemId = null) {
     const form = document.getElementById('feeItemForm');
     
     if (feeItemId) {
-        // Edit mode - load existing fee item
-        title.textContent = 'Edit Fee Item';
+        // Edit mode - load existing fee component
+        title.textContent = 'Edit Fee Component';
         fetch(`/accounts/fee-structure/fee-items/`)
             .then(response => response.json())
             .then(data => {
@@ -985,12 +999,14 @@ function openFeeItemDialog(feeItemId = null) {
                 }
             })
             .catch(error => {
-                console.error('Error loading fee item:', error);
-                alert('Error loading fee item. Please try again.');
+                console.error('Error loading fee component:', error);
+                if (typeof showToast === 'function') {
+                    showToast('error', 'Error loading fee component. Please try again.');
+                }
             });
     } else {
         // Create mode
-        title.textContent = 'Add Fee Item';
+        title.textContent = 'Add Fee Component';
         form.reset();
     }
     
@@ -1008,7 +1024,9 @@ function saveFeeItem() {
     const description = document.getElementById('feeItemDescription').value.trim();
     
     if (!name) {
-        alert('Name is required');
+        if (typeof showToast === 'function') {
+            showToast('error', 'Name is required');
+        }
         return;
     }
     
@@ -1035,26 +1053,31 @@ function saveFeeItem() {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            alert(data.message);
+            if (typeof showToast === 'function') {
+                showToast('success', data.message);
+            }
             closeFeeItemDialog();
-            // If fee items list dialog is open, reload it
+            // Reload fee items list if dialog is open
             if (document.getElementById('feeItemsListDialog').style.display !== 'none') {
                 loadFeeItemsList();
             }
-            // Reload page to refresh fee items in course fee structure dialog
-            if (document.getElementById('feeStructureDialog').style.display !== 'none') {
-                const courseId = currentCourseId;
-                if (courseId) {
-                    loadFeeStructure(courseId);
-                }
+            // Reload fee structure if dialog is open
+            if (document.getElementById('feeStructureDialog').style.display !== 'none' && currentSemesterNumber) {
+                loadFeeStructureForSemester();
             }
+            // Reload page to refresh fee items table
+            location.reload();
         } else {
-            alert('Error: ' + data.message);
+            if (typeof showToast === 'function') {
+                showToast('error', data.message);
+            }
         }
     })
     .catch(error => {
-        console.error('Error saving fee item:', error);
-        alert('Error saving fee item. Please try again.');
+        console.error('Error saving fee component:', error);
+        if (typeof showToast === 'function') {
+            showToast('error', 'Error saving fee component. Please try again.');
+        }
     })
     .finally(() => {
         saveButton.innerHTML = originalText;
@@ -1073,7 +1096,7 @@ function closeFeeItemsListDialog() {
 
 function loadFeeItemsList() {
     const container = document.getElementById('feeItemsListContainer');
-    container.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading fee items...</div>';
+    container.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading fee components...</div>';
     
     fetch('/accounts/fee-structure/fee-items/')
         .then(response => response.json())
@@ -1090,7 +1113,7 @@ function loadFeeItemsList() {
                             ${item.description ? `<div class="fee-item-list-description">${escapeHtml(item.description)}</div>` : ''}
                         </div>
                         <div class="fee-item-list-actions">
-                            ${data.can_edit ? `<button class="btn btn-sm btn-primary" onclick="openFeeItemDialog(${item.id})" title="Edit Fee Item">
+                            ${data.can_edit ? `<button class="btn btn-sm btn-primary" onclick="openFeeItemDialog(${item.id})" title="Edit Fee Component">
                                 <i class="fas fa-edit"></i> Edit
                             </button>` : ''}
                         </div>
@@ -1098,12 +1121,12 @@ function loadFeeItemsList() {
                     container.appendChild(listItem);
                 });
             } else {
-                container.innerHTML = '<div class="empty-state"><i class="fas fa-inbox"></i><p>No fee items found.</p></div>';
+                container.innerHTML = '<div class="empty-state"><i class="fas fa-inbox"></i><p>No fee components found.</p></div>';
             }
         })
         .catch(error => {
-            console.error('Error loading fee items:', error);
-            container.innerHTML = '<div class="empty-state"><p style="color: #dc3545;">Error loading fee items. Please try again.</p></div>';
+            console.error('Error loading fee components:', error);
+            container.innerHTML = '<div class="empty-state"><p style="color: #dc3545;">Error loading fee components. Please try again.</p></div>';
         });
 }
 
@@ -1120,41 +1143,17 @@ document.getElementById('feeItemsListDialog').addEventListener('click', function
     }
 });
 
-// Defined Fee Items Management (UI Only)
+// Defined Fee Components Management
 function editFeeTime(id) {
-    // UI-only function - no backend implementation
-    const row = document.querySelector(`#feeTimesTableBody tr[data-fee-time-id="${id}"]`);
-    if (row) {
-        const cells = row.querySelectorAll('td');
-        if (cells.length >= 3) {
-            const name = cells[0].textContent.trim();
-            const description = cells[1].textContent.trim();
-            const created = cells[2].textContent.trim();
-            
-            // Show toast with info message (UI-only demo)
-            if (typeof showToast === 'function') {
-                showToast('info', `Edit Fee Item: ${name}\nDescription: ${description}\nCreated: ${created}\n\nNote: This is a UI-only action. Backend implementation coming soon.`);
-            } else {
-                alert(`Edit Fee Item (ID: ${id})\n\nName: ${name}\nDescription: ${description}\nCreated: ${created}\n\nNote: This is a UI-only action. Backend implementation coming soon.`);
-            }
-        }
-    } else {
-        if (typeof showToast === 'function') {
-            showToast('error', `Fee item with ID ${id} not found.`);
-        } else {
-            alert(`Fee item with ID ${id} not found.`);
-        }
-    }
+    // Open the fee item dialog in edit mode
+    openFeeItemDialog(id);
 }
 
 function deleteFeeTime(id) {
-    // UI-only function - no backend implementation
     const row = document.querySelector(`#feeTimesTableBody tr[data-fee-time-id="${id}"]`);
     if (!row) {
         if (typeof showToast === 'function') {
-            showToast('error', `Fee item with ID ${id} not found.`);
-        } else {
-            alert(`Fee item with ID ${id} not found.`);
+            showToast('error', 'Fee component not found.');
         }
         return;
     }
@@ -1162,35 +1161,42 @@ function deleteFeeTime(id) {
     const cells = row.querySelectorAll('td');
     const name = cells.length > 0 ? cells[0].textContent.trim() : 'Unknown';
     
-    // Use confirm dialog for deletion confirmation, then show toast
-    if (confirm(`Are you sure you want to delete the fee item "${name}"? (ID: ${id})\n\nNote: This is a UI-only action. Backend implementation coming soon.`)) {
-        // Find and remove the row (UI-only demo)
-        row.remove();
-        if (typeof showToast === 'function') {
-            showToast('success', `Fee item "${name}" deleted (UI-only demo)`);
-        }
-        
-        // If no rows left, show empty state
-        const remainingRows = document.querySelectorAll('#feeTimesTableBody tr');
-        if (remainingRows.length === 0) {
-            document.getElementById('feeTimesTableBody').innerHTML = `
-                <tr>
-                    <td colspan="4" class="empty-state" style="text-align: center; padding: 40px;">
-                        <i class="fas fa-inbox"></i>
-                        <p>No fee items defined</p>
-                    </td>
-                </tr>
-            `;
-        }
+    // Show confirmation and proceed with deletion
+    if (confirm(`Are you sure you want to delete the fee component "${name}"? This action cannot be undone.`)) {
+        // Make API call to delete fee component
+        fetch(`/accounts/fee-structure/fee-items/${id}/delete/`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                if (typeof showToast === 'function') {
+                    showToast('success', data.message || `Fee component "${name}" deleted successfully`);
+                }
+                // Reload page to refresh the table
+                location.reload();
+            } else {
+                if (typeof showToast === 'function') {
+                    showToast('error', data.message || 'Failed to delete fee component');
+                }
+            }
+        })
+        .catch(error => {
+            console.error('Error deleting fee component:', error);
+            if (typeof showToast === 'function') {
+                showToast('error', 'Error deleting fee component. Please try again.');
+            }
+        });
     } else {
         if (typeof showToast === 'function') {
             showToast('info', 'Deletion cancelled');
         }
     }
 }
-
-// Use the showToast function from common.js (already loaded)
-// If it doesn't exist, we'll use a fallback
 
 </script>
 {% endblock %}

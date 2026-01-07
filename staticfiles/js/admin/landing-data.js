@@ -375,6 +375,9 @@
         }
 
         const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         
         tbody.innerHTML = state.students.data.map(student => {
             const status = student.status || 'active';
@@ -396,7 +399,7 @@
                 <td>${courseName}</td>
                 <td><span class="badge ${statusClass}">${statusLabel}</span></td>
                 <td class="actions" onclick="event.stopPropagation();">
-                    ${isAdmin ? `
+                    ${canEditStudents ? `
                         <button class="btn-icon btn-edit" onclick="editStudent(${student.id})" title="Edit">
                             <i class="fas fa-edit"></i>
                         </button>
@@ -569,6 +572,9 @@
         }
 
         const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         
         tbody.innerHTML = state.courses.data.map(course => `
             <tr data-id="${course.id}">
@@ -789,6 +795,9 @@
         detailContent.dataset.unitId = unit.id;
 
         const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
 
         let coursesHtml = '';
         if (unit.course_assignments && unit.course_assignments.length > 0) {
@@ -944,17 +953,17 @@
                 container.innerHTML = `
                     <div class="units-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px;">
                         ${data.results.map(unit => `
-                            <div class="unit-card" onclick="showUnitDetail(${unit.id})" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 20px; background: var(--bg-card); cursor: pointer; transition: all 0.2s;" onmouseover="this.style.borderColor='var(--primary-color)'; this.style.boxShadow='0 4px 12px rgba(0,0,0,0.1)';" onmouseout="this.style.borderColor='var(--border-color)'; this.style.boxShadow='none';">
+                            <div class="unit-card" onclick="showUnitDetail(${unit.id})" style="border: 1px solid #e0e0e0; border-radius: 8px; padding: 20px; background: white; cursor: pointer; transition: all 0.2s;">
                                 <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
                                     <div style="flex: 1;">
-                                        <div style="font-weight: 600; color: var(--text-color); font-size: 16px; margin-bottom: 4px;">${(unit.code || '').toUpperCase()}</div>
-                                        <div style="font-size: 14px; color: var(--text-secondary); margin-bottom: 8px;">${unit.name}</div>
-                                        <div style="font-size: 12px; color: var(--text-secondary); margin-top: 8px;">
+                                        <div style="font-weight: 600; color: #2c3e50; font-size: 16px; margin-bottom: 4px;">${(unit.code || '').toUpperCase()}</div>
+                                        <div style="font-size: 14px; color: #6c757d; margin-bottom: 8px;">${unit.name}</div>
+                                        <div style="font-size: 12px; color: #495057; margin-top: 8px;">
                                             <i class="fas fa-calendar-alt" style="margin-right: 4px;"></i>
                                             Semester ${unit.semester}
                                         </div>
                                         ${unit.course_assignments && unit.course_assignments.length > 0 ? `
-                                            <div style="font-size: 12px; color: var(--text-secondary); margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-color);">
+                                            <div style="font-size: 12px; color: #495057; margin-top: 8px; padding-top: 8px; border-top: 1px solid #e0e0e0;">
                                                 <i class="fas fa-book" style="margin-right: 4px;"></i>
                                                 Assigned to ${unit.course_assignments.length} course${unit.course_assignments.length !== 1 ? 's' : ''}
                                             </div>
@@ -967,7 +976,7 @@
                 `;
             } else {
                 container.innerHTML = `
-                    <div class="empty-state" style="text-align: center; padding: 60px 20px; color: var(--text-secondary);">
+                    <div class="empty-state" style="text-align: center; padding: 60px 20px; color: #6c757d;">
                         <i class="fas fa-book-open" style="font-size: 48px; margin-bottom: 16px; opacity: 0.3;"></i>
                         <p style="font-size: 16px; margin: 0;">No units assigned to you yet</p>
                     </div>
@@ -976,7 +985,7 @@
         } catch (error) {
             console.error('Error loading lecturer units:', error);
             container.innerHTML = `
-                <div class="error-message" style="padding: 20px; text-align: center; color: var(--danger-color);">
+                <div class="error-message" style="padding: 20px; text-align: center; color: #dc3545;">
                     <i class="fas fa-exclamation-triangle"></i>
                     Failed to load your units. Please try again.
                 </div>
@@ -1255,6 +1264,9 @@
         }
 
         const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         
         tbody.innerHTML = state.units.data.map(unit => `
             <tr data-id="${unit.id}">
@@ -1444,6 +1456,9 @@
         }
 
         const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         
         // Render as expandable cards
         tbody.innerHTML = state.departments.data.map(dept => {
@@ -1722,6 +1737,9 @@
         }
 
         const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         
         container.innerHTML = state.lecturers.data.map(lecturer => {
             // API returns status as 'active' or 'inactive' string
@@ -1839,6 +1857,9 @@
         
         // Show/hide Assign New button based on admin status
         const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         if (assignBtn) {
             assignBtn.style.display = isAdmin ? 'inline-block' : 'none';
         }
@@ -1896,8 +1917,8 @@
         if (units.length === 0) {
             content.innerHTML = `
                 <div class="empty-state" style="text-align: center; padding: 40px;">
-                    <i class="fas fa-book" style="font-size: 48px; margin-bottom: 16px; opacity: 0.5; color: var(--text-secondary);"></i>
-                    <p style="color: var(--text-secondary);">No units assigned to this lecturer</p>
+                    <i class="fas fa-book" style="font-size: 48px; margin-bottom: 16px; opacity: 0.5;"></i>
+                    <p>No units assigned to this lecturer</p>
                 </div>
             `;
             return;
@@ -1906,17 +1927,17 @@
         content.innerHTML = `
             <div class="units-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px;">
                 ${units.map(unit => `
-                    <div class="unit-card" onclick="showUnitDetail(${unit.id})" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 20px; background: var(--bg-card); cursor: pointer; transition: all 0.2s;" onmouseover="this.style.borderColor='var(--primary-color)'; this.style.boxShadow='0 4px 12px rgba(0,0,0,0.1)';" onmouseout="this.style.borderColor='var(--border-color)'; this.style.boxShadow='none';">
+                    <div class="unit-card" style="border: 1px solid var(--border-color, #e0e0e0); border-radius: 8px; padding: 20px; background: var(--bg-card, #ffffff); cursor: pointer; transition: all 0.2s;">
                         <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
                             <div style="flex: 1;">
-                                <div style="font-weight: 600; color: var(--text-color); font-size: 16px; margin-bottom: 4px;">
+                                <div style="font-weight: 600; color: var(--text-color, #1f2937); font-size: 16px; margin-bottom: 4px;">
                                     ${(unit.code || '').toUpperCase()}
                                 </div>
-                                <div style="font-size: 14px; color: var(--text-secondary); margin-bottom: 8px;">
+                                <div style="font-size: 14px; color: var(--text-secondary, #6b7280); margin-bottom: 8px;">
                                     ${unit.name || ''}
                                 </div>
                                 ${unit.semester ? `
-                                    <div style="font-size: 12px; color: var(--text-secondary); margin-top: 8px;">
+                                    <div style="font-size: 12px; color: var(--text-secondary, #6b7280); margin-top: 8px;">
                                         <i class="fas fa-calendar-alt" style="margin-right: 4px;"></i>
                                         Semester ${unit.semester}
                                     </div>
@@ -2756,12 +2777,9 @@
                     row.addEventListener('click', function(e) {
                         const studentId = this.getAttribute('data-student-id');
                         if (studentId && typeof window.viewStudentDetails === 'function') {
-                            // Check if user can edit (Principal, Reception, Registrar)
-                            const userRole = window.USER_ROLE || '';
-                            const canEdit = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
-                            
                             // Call viewStudentDetails with the student ID
                             // The function will handle read-only vs editable mode
+                            // Lecturer and Accounts_officer will have view-only access
                             window.viewStudentDetails(parseInt(studentId), e);
                         }
                     });
@@ -2850,7 +2868,8 @@
             return;
         }
         
-        // Check if user can edit (Principal, Reception, Registrar)
+        // Check if user can edit (Principal, Reception, Registrar only)
+        // Lecturer and Accounts_officer have view-only access
         const userRole = window.USER_ROLE || '';
         const canEdit = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         
@@ -2931,6 +2950,20 @@
     };
     
     window.editStudent = async (id) => {
+        // Check if user can edit (Principal, Reception, Registrar only)
+        // Lecturer and Accounts_officer have view-only access
+        const userRole = window.USER_ROLE || '';
+        const canEdit = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
+        
+        if (!canEdit) {
+            showToast('error', 'You do not have permission to edit student data');
+            // Instead, open in view mode
+            if (typeof window.viewStudentDetails === 'function') {
+                window.viewStudentDetails(id, null);
+            }
+            return;
+        }
+        
         const student = state.students.data.find(s => s.id === id);
         if (student) {
             // Remove view mode flag
@@ -3160,45 +3193,27 @@
             document.getElementById('lecturer-email').value = lecturer.email || '';
             document.getElementById('lecturer-phone').value = lecturer.phone || '';
             
-            // Handle role field (only for college admins)
-            const isAdmin = window.IS_COLLEGE_ADMIN || false;
+            // Handle role field - always show as read-only "Lecturer" for lecturers
             const roleGroup = document.getElementById('lecturer-role-group');
-            const roleSelect = document.getElementById('lecturer-role');
+            const roleInput = document.getElementById('lecturer-role');
             const roleBadge = document.getElementById('lecturer-role-badge');
-            const currentUserId = window.CURRENT_USER_ID || null;
-            const isEditingSelf = currentUserId && parseInt(currentUserId) === parseInt(id);
             
-            if (isAdmin && roleGroup && roleSelect && roleBadge) {
-                // Show role field
-                roleGroup.style.display = 'block';
-                
-                // Set current role
-                const currentRole = lecturer.role || 'lecturer';
-                roleSelect.value = currentRole;
-                
-                // Store original role for comparison
-                roleSelect.dataset.originalRole = currentRole;
-                document.getElementById('lecturer-form').dataset.originalRole = currentRole;
-                
-                // Update badge
-                updateLecturerRoleBadge(currentRole);
-                
-                // Disable if editing own account
-                if (isEditingSelf) {
-                    roleSelect.disabled = true;
-                    roleSelect.title = 'You cannot change your own role';
+            // Check if the user being edited is a lecturer
+            const isLecturer = lecturer.role === 'lecturer';
+            
+            if (roleGroup && roleInput && roleBadge) {
+                if (isLecturer) {
+                    // Show role field as read-only for lecturers
+                    roleGroup.style.display = 'block';
+                    roleInput.value = 'Lecturer';
+                    roleInput.readOnly = true;
+                    roleInput.disabled = false; // Keep enabled for styling, but readonly prevents editing
+                    roleBadge.textContent = 'Lecturer';
+                    roleBadge.className = 'badge badge-info';
                 } else {
-                    roleSelect.disabled = false;
-                    roleSelect.title = '';
+                    // Hide role field for non-lecturers (e.g., reception, college_admin)
+                    roleGroup.style.display = 'none';
                 }
-                
-                // Set up role change detection (remove existing listener first to avoid duplicates)
-                const newRoleSelect = roleSelect.cloneNode(true);
-                roleSelect.parentNode.replaceChild(newRoleSelect, roleSelect);
-                newRoleSelect.addEventListener('change', handleLecturerRoleChange);
-            } else if (roleGroup) {
-                // Hide role field for non-admins
-                roleGroup.style.display = 'none';
             }
             
             // Hide confirmation initially

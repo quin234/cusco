@@ -1347,6 +1347,10 @@ def api_students_list(request, college_slug):
         }, status=201)
     
     elif request.method in ['PUT', 'PATCH']:
+        # Prevent Lecturers and Accounts_officer from editing student data
+        if request.user.is_lecturer() or request.user.is_accounts_officer():
+            return JsonResponse({'error': 'You do not have permission to edit student data'}, status=403)
+        
         try:
             data = json.loads(request.body)
         except json.JSONDecodeError:
@@ -1515,6 +1519,10 @@ def api_student_detail(request, college_slug, pk):
         })
     
     elif request.method == 'PUT':
+        # Prevent Lecturers and Accounts_officer from editing student data
+        if request.user.is_lecturer() or request.user.is_accounts_officer():
+            return JsonResponse({'error': 'You do not have permission to edit student data'}, status=403)
+        
         try:
             data = json.loads(request.body)
         except json.JSONDecodeError:
@@ -1721,9 +1729,14 @@ def api_lecturers_list(request, college_slug):
         if data.get('email') and CustomUser.objects.filter(email=data.get('email')).exists():
             return JsonResponse({'error': 'Email already exists'}, status=400)
         
-        # Always assign 'lecturer' role when creating lecturer accounts through this endpoint
-        # This ensures consistency and prevents incorrect role assignment
-        role = 'lecturer'
+        # Get role from request data, default to 'lecturer' if not provided
+        # Principal can create both 'lecturer' and 'reception' roles
+        role = data.get('role', 'lecturer')
+        
+        # Validate role - Principal can only create lecturer or reception
+        allowed_roles = ['lecturer', 'reception']
+        if role not in allowed_roles:
+            return JsonResponse({'error': f'Invalid role. Only {", ".join(allowed_roles)} roles are allowed.'}, status=400)
         
         lecturer = CustomUser.objects.create_user(
             username=data.get('username', ''),
