@@ -7915,11 +7915,29 @@
             if (!courseSelect) return;
             
             try {
-                const response = await fetch(`/api/${window.COLLEGE_SLUG}/courses/`);
-                const data = await response.json();
+                // Fetch ALL courses by paginating through all pages
+                // API has max page_size of 50, so we need to fetch all pages
+                let allCourses = [];
+                let page = 1;
+                let hasMore = true;
+                const pageSize = 50; // Maximum allowed by API
+                
+                while (hasMore) {
+                    const response = await fetch(`/api/${window.COLLEGE_SLUG}/courses/?page=${page}&page_size=${pageSize}`);
+                    const data = await response.json();
+                    
+                    if (data.results && data.results.length > 0) {
+                        allCourses = allCourses.concat(data.results);
+                        // Check if there are more pages
+                        hasMore = data.next !== null && data.next !== undefined;
+                        page++;
+                    } else {
+                        hasMore = false;
+                    }
+                }
                 
                 // Store courses data for validation
-                studentCoursesData = data.results || [];
+                studentCoursesData = allCourses;
                 
                 // Clear existing options
                 courseSelect.innerHTML = '<option value="">Select Course</option>';
@@ -7935,15 +7953,20 @@
                         option.value = course.id;
                         option.textContent = course.name;
                         option.setAttribute('data-duration', course.duration || course.duration_years || 5);
+                        option.setAttribute('data-code', course.code || '');
                         courseSelect.appendChild(option);
                         
-                        // Add to visible dropdown
+                        // Add to visible dropdown with course code displayed
                         if (optionsList) {
                             const dropdownOption = document.createElement('div');
                             dropdownOption.className = 'searchable-dropdown-option';
                             dropdownOption.dataset.value = course.id;
                             dropdownOption.dataset.duration = course.duration || course.duration_years || 5;
-                            dropdownOption.textContent = course.name;
+                            dropdownOption.dataset.code = course.code || '';
+                            dropdownOption.dataset.name = course.name || '';
+                            // Display format: "Course Name (CODE)" or just "Course Name" if no code
+                            const displayText = course.code ? `${course.name} (${course.code})` : course.name;
+                            dropdownOption.textContent = displayText;
                             dropdownOption.addEventListener('click', function() {
                                 selectCourseOption(course.id, course.name);
                             });
@@ -8098,8 +8121,15 @@
             let visibleCount = 0;
             
             options.forEach(option => {
-                const text = option.textContent.toLowerCase();
-                if (text.includes(searchTerm)) {
+                // Search by both course name and course code
+                const courseName = (option.dataset.name || option.textContent || '').toLowerCase();
+                const courseCode = (option.dataset.code || '').toLowerCase();
+                const displayText = option.textContent.toLowerCase();
+                
+                // Match if search term is found in name, code, or display text
+                if (courseName.includes(searchTerm) || 
+                    courseCode.includes(searchTerm) || 
+                    displayText.includes(searchTerm)) {
                     option.classList.remove('hidden');
                     visibleCount++;
                 } else {

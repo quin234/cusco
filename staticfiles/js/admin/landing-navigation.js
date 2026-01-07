@@ -35,24 +35,9 @@
                         departmentOverviewSection.classList.remove('force-show');
                     }
                     
-                    // Hide all sections and their tab contents explicitly
+                    // Hide all sections
                     sections.forEach(function(section) {
                         section.classList.remove('active');
-                        section.style.display = 'none'; // Explicitly hide with inline style
-                        
-                        // Hide all tab contents within this section
-                        const tabContents = section.querySelectorAll('.tab-content');
-                        tabContents.forEach(function(tabContent) {
-                            tabContent.classList.remove('active');
-                            tabContent.style.display = 'none';
-                        });
-                        
-                        // Reset all tab buttons within this section
-                        const tabButtons = section.querySelectorAll('.tab-btn');
-                        tabButtons.forEach(function(tabBtn) {
-                            tabBtn.classList.remove('active');
-                        });
-                        
                         // Ensure department overview section is always hidden
                         if (section.id === 'department-overview-section') {
                             section.style.display = 'none';
@@ -62,32 +47,9 @@
 
                     // Show target section (only if it's not the department overview)
                     if (targetSectionId !== 'department-overview-section') {
-                        const targetSection = document.getElementById(targetSectionId);
-                        if (targetSection) {
-                            targetSection.classList.add('active');
-                            targetSection.style.display = 'block'; // Explicitly show with inline style
-                            
-                            // If this is the exams-section, ensure only the first tab is active by default
-                            if (targetSectionId === 'exams-section') {
-                                // Reset to enrollments tab by default when entering exams section
-                                const enrollmentsTab = targetSection.querySelector('#enrollments-tab');
-                                const enrollmentsTabContent = targetSection.querySelector('#enrollments-tab-content');
-                                if (enrollmentsTab && enrollmentsTabContent) {
-                                    // Hide all tab contents first
-                                    targetSection.querySelectorAll('.tab-content').forEach(function(tab) {
-                                        tab.classList.remove('active');
-                                        tab.style.display = 'none';
-                                    });
-                                    // Hide all tab buttons
-                                    targetSection.querySelectorAll('.tab-btn').forEach(function(btn) {
-                                        btn.classList.remove('active');
-                                    });
-                                    // Show enrollments tab by default
-                                    enrollmentsTab.classList.add('active');
-                                    enrollmentsTabContent.classList.add('active');
-                                    enrollmentsTabContent.style.display = 'block';
-                                }
-                            }
+                    const targetSection = document.getElementById(targetSectionId);
+                    if (targetSection) {
+                        targetSection.classList.add('active');
                         }
                     }
 
