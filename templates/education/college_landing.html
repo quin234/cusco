@@ -3854,26 +3854,36 @@
 
             <!-- Course Detail View (shown when course is selected) -->
             <div id="course-detail-view" style="display: none;">
-                <div class="page-header">
-                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-                        <div>
-                            <button class="btn btn-secondary" onclick="showCoursesList()" style="margin-right: 12px;">
-                                <i class="fas fa-arrow-left"></i> Back to Courses
-                            </button>
-                            <h1 class="page-title" id="course-detail-title" style="margin: 0; display: inline-block;">Course Units</h1>
-                        </div>
-                        {% if user.role == 'registrar' or user.role == 'principal' or user.role == 'director' %}
-                        <button class="btn btn-primary" onclick="openAddUnitDialog()">
-                            <i class="fas fa-plus"></i> Add Unit
-                        </button>
-                        {% endif %}
-                    </div>
-                </div>
-                
                 <div class="content-card">
                     <div class="card-header">
-                        <h3 class="card-title" id="course-detail-name">Course Units</h3>
-                        <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; width: 100%;">
+                            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 1;">
+                                <button class="btn btn-secondary" onclick="showCoursesList()">
+                                    <i class="fas fa-arrow-left"></i> Back to Courses
+                                </button>
+                                <h3 class="card-title" id="course-detail-name" style="margin: 0;">Course Units</h3>
+                                {% if user.role == 'registrar' or user.role == 'principal' or user.role == 'director' %}
+                                <button class="btn btn-primary" onclick="openAddUnitDialog()">
+                                    <i class="fas fa-plus"></i> Add New Unit
+                                </button>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border-color);">
+                            <!-- Radio Button Toggle -->
+                            <div class="form-group" style="margin: 0;">
+                                <label class="form-label" style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 8px; display: block;">Filter By</label>
+                                <div style="display: flex; gap: 16px; align-items: center;">
+                                    <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 14px; color: var(--text-primary);">
+                                        <input type="radio" name="course-units-filter-type" value="course_unit" id="filter-course-unit" checked onchange="filterCourseUnits()" style="cursor: pointer;">
+                                        <span>Defined in Course</span>
+                                    </label>
+                                    <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 14px; color: var(--text-primary);">
+                                        <input type="radio" name="course-units-filter-type" value="unit" id="filter-unit" onchange="filterCourseUnits()" style="cursor: pointer;">
+                                        <span>Defined in Units</span>
+                                    </label>
+                                </div>
+                            </div>
                             <div class="form-group" style="margin: 0;">
                                 <label class="form-label" style="font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Year</label>
                                 <select id="course-units-year-filter" class="form-select" style="width: auto; min-width: 120px;" onchange="filterCourseUnits()">
@@ -16838,8 +16848,9 @@
             // Update UI
             document.getElementById('courses-list-view').style.display = 'none';
             document.getElementById('course-detail-view').style.display = 'block';
-            document.getElementById('course-detail-title').textContent = course.name;
-            document.getElementById('course-detail-name').textContent = course.name;
+            
+            // Update card title to show Course Name (Year and Semester will be added when filters are selected)
+            updateCourseDetailTitle(course.name);
 
             // Get college semesters per year
             await getCollegeSemestersPerYear();
@@ -16887,6 +16898,9 @@
                 const data = await response.json();
                 const courseUnits = data.results || [];
 
+                // Store course units data for filtering
+                window.currentCourseUnitsData = courseUnits;
+
                 // Populate year and semester filters
                 await populateCourseUnitFilters(course, courseUnits);
 
@@ -16908,6 +16922,7 @@
 
         // Populate year and semester filter dropdowns
         async function populateCourseUnitFilters(course, courseUnits) {
+            const filterTypeRadio = document.querySelector('input[name="course-units-filter-type"]:checked');
             const yearFilter = document.getElementById('course-units-year-filter');
             const semesterFilter = document.getElementById('course-units-semester-filter');
 
@@ -16920,13 +16935,39 @@
             // Get college semesters per year
             const semestersPerYear = await getCollegeSemestersPerYear();
 
-            // Populate year filter based on course duration (use duration_years or duration field)
+            const filterType = filterTypeRadio ? filterTypeRadio.value : 'course_unit';
+
+            // Populate year filter based on filter type
             yearFilter.innerHTML = '<option value="">All Years</option>';
-            const courseDuration = course.duration_years || course.duration || 1;
-            if (courseDuration && courseDuration > 0) {
-                for (let i = 1; i <= courseDuration; i++) {
-                    yearFilter.innerHTML += `<option value="${i}">Year ${i}</option>`;
+            
+            if (filterType === 'course_unit') {
+                // Filter by CourseUnit: use course duration
+                const courseDuration = course.duration_years || course.duration || 1;
+                if (courseDuration && courseDuration > 0) {
+                    for (let i = 1; i <= courseDuration; i++) {
+                        yearFilter.innerHTML += `<option value="${i}">Year ${i}</option>`;
+                    }
                 }
+            } else {
+                // Filter by Unit: get unique years from units (1-5)
+                const uniqueYears = new Set();
+                if (courseUnits && courseUnits.length > 0) {
+                    courseUnits.forEach(cu => {
+                        if (cu.unit_year) {
+                            uniqueYears.add(cu.unit_year);
+                        }
+                    });
+                }
+                // If no units have years set, show 1-5 as default
+                if (uniqueYears.size === 0) {
+                    for (let i = 1; i <= 5; i++) {
+                        uniqueYears.add(i);
+                    }
+                }
+                // Sort and add to filter
+                Array.from(uniqueYears).sort().forEach(year => {
+                    yearFilter.innerHTML += `<option value="${year}">Year ${year}</option>`;
+                });
             }
 
             // Populate semester filter based on college's semesters_per_year setting
@@ -16939,29 +16980,47 @@
         // Render course units in detail view
         function renderCourseUnitsDetail(courseUnits, course) {
             const container = document.getElementById('course-units-container');
+            const filterTypeRadio = document.querySelector('input[name="course-units-filter-type"]:checked');
             const yearFilter = document.getElementById('course-units-year-filter');
             const semesterFilter = document.getElementById('course-units-semester-filter');
 
+            const filterType = filterTypeRadio ? filterTypeRadio.value : 'course_unit';
             const selectedYear = yearFilter.value;
             const selectedSemester = semesterFilter.value;
 
-            // Filter units
+            // Filter units based on selected filter type
             let filteredUnits = courseUnits;
             if (selectedYear) {
-                filteredUnits = filteredUnits.filter(cu => cu.year_of_study === parseInt(selectedYear));
+                if (filterType === 'course_unit') {
+                    // Filter by CourseUnit year_of_study
+                    filteredUnits = filteredUnits.filter(cu => cu.year_of_study === parseInt(selectedYear));
+                } else {
+                    // Filter by Unit year
+                    filteredUnits = filteredUnits.filter(cu => cu.unit_year === parseInt(selectedYear));
+                }
             }
             if (selectedSemester) {
-                filteredUnits = filteredUnits.filter(cu => cu.semester === parseInt(selectedSemester));
+                if (filterType === 'course_unit') {
+                    // Filter by CourseUnit semester
+                    filteredUnits = filteredUnits.filter(cu => cu.semester === parseInt(selectedSemester));
+                } else {
+                    // Filter by Unit semester
+                    filteredUnits = filteredUnits.filter(cu => cu.unit_semester === parseInt(selectedSemester));
+                }
             }
 
-            // Organize by year and semester
+            // Organize by year and semester based on filter type
             const organized = {};
             filteredUnits.forEach(cu => {
-                const key = `year_${cu.year_of_study}_sem_${cu.semester}`;
+                // Use appropriate year and semester based on filter type
+                const year = filterType === 'course_unit' ? cu.year_of_study : cu.unit_year;
+                const semester = filterType === 'course_unit' ? cu.semester : cu.unit_semester;
+                
+                const key = `year_${year}_sem_${semester}`;
                 if (!organized[key]) {
                     organized[key] = {
-                        year: cu.year_of_study,
-                        semester: cu.semester,
+                        year: year,
+                        semester: semester,
                         units: []
                     };
                 }
@@ -17035,9 +17094,42 @@
         }
 
         // Filter course units
-        function filterCourseUnits() {
+        // Update course detail title with year and semester
+        function updateCourseDetailTitle(courseName) {
+            const titleElement = document.getElementById('course-detail-name');
+            if (!titleElement || !courseName) return;
+            
+            const yearFilter = document.getElementById('course-units-year-filter');
+            const semesterFilter = document.getElementById('course-units-semester-filter');
+            
+            let titleText = courseName;
+            if (yearFilter && yearFilter.value) {
+                titleText += ` - Year ${yearFilter.value}`;
+            }
+            if (semesterFilter && semesterFilter.value) {
+                titleText += `, Semester ${semesterFilter.value}`;
+            }
+            titleElement.textContent = titleText;
+        }
+        
+        async function filterCourseUnits() {
             if (!currentSelectedCourse) return;
-            loadCourseUnitsForDetail(currentSelectedCourse.id, currentSelectedCourse);
+            
+            // Update title with current filters
+            updateCourseDetailTitle(currentSelectedCourse.name);
+            
+            // Get filter type from radio buttons
+            const filterTypeRadio = document.querySelector('input[name="course-units-filter-type"]:checked');
+            const filterType = filterTypeRadio ? filterTypeRadio.value : 'course_unit';
+            
+            // Re-populate filters when filter type changes
+            if (window.currentCourseUnitsData && window.currentCourseUnitsData.length > 0) {
+                await populateCourseUnitFilters(currentSelectedCourse, window.currentCourseUnitsData);
+                renderCourseUnitsDetail(window.currentCourseUnitsData, currentSelectedCourse);
+            } else {
+                // Reload if no cached data
+                await loadCourseUnitsForDetail(currentSelectedCourse.id, currentSelectedCourse);
+            }
         }
 
         // Edit Unit Assignment

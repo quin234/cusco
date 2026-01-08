@@ -5825,8 +5825,10 @@ def api_courseunits_list(request, college_slug):
                 'unit_id': cu.unit.id,
                 'unit_code': cu.unit.code,
                 'unit_name': cu.unit.name,
-                'year_of_study': cu.year_of_study,
-                'semester': cu.semester,
+                'year_of_study': cu.year_of_study,  # From CourseUnit (CollegeCourseUnit)
+                'semester': cu.semester,  # From CourseUnit (CollegeCourseUnit)
+                'unit_year': cu.unit.year,  # From Unit (CollegeUnit)
+                'unit_semester': cu.unit.semester,  # From Unit (CollegeUnit)
                 'lecturer_id': cu.unit.assigned_lecturer.id if cu.unit.assigned_lecturer else None,
                 'lecturer_name': cu.unit.assigned_lecturer.get_full_name() if cu.unit.assigned_lecturer else None,
                 'created_at': cu.created_at.strftime('%Y-%m-%d') if cu.created_at else None

@@ -516,3 +516,181 @@ Apply the following updates to the timetable grid display:
 
 ---
 
+
+### **Prompt**
+
+> Update the **Course Units** section frontend:
+>
+> 1. **Remove the course name heading at the top** from the page that 
+> 2. Keep the **course name in the section that displays lists the units.**in the unit form.
+> 3. Move the **“Add Unit” button** and **“Back to Courses” button** to the top of the unit list, near the title.
+> 4. Add a **check/filter** to display units based on either:
+>
+>    * Course Units year and semester 
+>    * Unit year and semester
+> 5. When the **filter selection changes**, update the unit list to show units matching the selected criteria.
+>
+> Keep it **simple and clear**, focusing on proper alignment and dynamic display of units based on the selected filter.
+
+---Failled
+
+--
+
+### **Prompt**
+
+> Update the **Course Units** section as follows:
+>
+> 1. **Remove the course heading** on the units display page.
+>
+>    * The section should not display any course name in the page body.
+>    * Keep the **form title** showing **Course Name, Year, and Semester**.
+>
+> 2. Place the following buttons **in the same section**:
+>
+>    * **Add New Unit** button
+>    * **Link back to Courses**
+>
+> 3. Units have **year and semester** in the database, and course units also have **year and semester** associated.
+>
+> 4. Add a **radio button toggle** with two options:
+>
+>    * **"Defined in Course"** → display units using the year and semester from the course units.
+>    * **"Defined in Units"** → display units using the year and semester from the units themselves.
+>
+> 5. When the radio selection changes, update the displayed units accordingly.
+>
+> Keep the implementation simple and clear, with a focus on **display logic and proper toggle behavior**.
+
+
+---
+
+### **Prompt**
+
+> Update the TimeApp to remove all **test data and hardcoded items**.
+>
+> 1. Replace any placeholder units, courses, and teachers with **actual data from the backend database**.
+> 2. All dropdowns, lists, and displays should **pull dynamically** from the following:
+>
+>    * **Units** → from the units table
+>    * **Courses** → from the courses table
+>    * **Teachers** → from the teachers table
+> 3. Ensure no static or sample values remain in any part of the app.
+> 4. Maintain current functionality for **timetable generation, publish/draft, and year/semester selection**, but now entirely using real data.
+> 5. Frontend should reflect **current database values** at all times.
+
+---
+
+
+---
+
+### **Prompt**
+
+> Add a **Settings section** to the TimeApp with the following requirements:
+>
+> 1. Display **only a gear icon** in the UI (no text).
+> 2. Clicking the gear icon opens a **floating dialog form** with:
+>
+>    * A **top bar** for the dialog 
+>    * The **first setting** inside the dialog:
+>
+>      * A **rad drop down field** with two options:
+>
+>        1. **"Period in Course"** → use course units year and semester.
+>        2. **"Period in Units"** → use units’ own year and semester. use a tool to clarify this 
+>      * Default selection should reflect the **current default used in the app**.
+> 3. The **selected option** in this setting should determine the behavior of the **"Generate New" button** when generating timetables.
+> 4. The dialog should be **responsive** and allow **closing by clicking outside** or via a close icon.
+> 5. No other settings need to be implemented yet; focus **only on this radio button for year/semester source selection**.
+
+---
+
+### **Prompt**
+
+> Fix and update the TimeApp timetable generation logic as follows:
+>
+> 1. Update the units API to return **all units that have at least one active course assigned to them and at least one student in the database whose current year and semester is the same as the year and semester of the unit**.
+>
+>    * Do not limit or hardcode results.
+>    * Ensure units are filtered correctly from the database so the full expected count is returned (not just 22).
+> 2. Update the **Generate New** button logic to use the **period definition selected in the TimeApp Settings**:
+>
+>    * If **Defined in Course** is selected, use year and semester from course units.
+>    * If **Defined in Units** is selected, use year and semester from the units table.
+> 3. Before generating a timetable, validate that:
+>
+>    * Units are available
+>    * Teachers are assigned to units
+>    * Classrooms are defined and available
+>    * If any of these are missing, stop generation and return a clear error message.
+> 4. When generating the timetable:
+>
+>    * Assign **every unit exactly one slot**
+>    * Ensure **no conflicts** occur:
+>
+>      * No teacher is assigned to two units at the same time
+>      * No classroom is double-booked
+>      * No unit is scheduled more than once
+> 5. The generated timetable must be valid, conflict-free, and aligned with the selected year, semester, and period definition.
+>
+> Keep the implementation clean and data-driven, using only backend-defined units, courses, teachers, and classrooms.
+
+---
+
+
+### **Prompt**
+
+> Fix the Django query causing the error **"Cannot resolve keyword 'courseunits' into field"**.
+>
+> 1. Replace any usage of `courseunits` in queries on the `Unit` model with the **correct relationship name** defined in the model.
+> 2. Use the existing related name **`course_assignments`** when filtering units that are assigned to courses.
+> 3. Update the query to return **all units that have at least one course assignment**, using `.distinct()` to avoid duplicates.
+> 4. Ensure the API returns the full and correct count of units from the database.
+>
+> The final query should be valid for the current model structure and should no longer reference a non-existent `courseunits` field.
+
+Here is a **simple, clear prompt** you can use for the timetable generation logic and related UI updates.
+
+---
+
+### **Prompt**
+
+> Apply the following rules for the **timetable generation algorithm** and related displays:
+>
+> 1. **Start with Courses**
+>
+>    * Fetch **all courses that have active students**.
+>    * Ignore courses with no active students.
+> 2. **Get Units from Courses**
+>
+>    * From the courses found, fetch **all units assigned to those courses**.
+>    * Only include units that are linked to at least one of the selected courses.
+> 3. **Filter Students**
+>
+>    * Fetch students where:
+>
+>     *The student’s **current year and semester** match the **unit’s year and semester** or **Course Units ** as defined in the timeapp settings
+> 4. **Courses Button Display**
+>
+>    * Display the count as:
+>
+>      ```
+>      Courses: returned / total
+>      ```
+>    * For each course, also show:
+>
+>      
+      Units: **all units assiged to the course** returned. 
+>      > 5. **Units Display**
+>
+>    * In the units list, **remove course names**.
+>    * Display **course code only**.
+>    * Show a summary:
+>
+>      ```
+>      Units: returned / total
+>      ```
+>
+> Keep the implementation simple and aligned with these rules when generating and displaying the timetable data.
+
+---
+
