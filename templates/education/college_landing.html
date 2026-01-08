@@ -3918,10 +3918,16 @@
             {% if user.is_college_admin %}
             <div class="page-header">
                 <h1 class="page-title">Units</h1>
-                <button class="btn btn-primary" onclick="openUnitModal()">
-                    <i class="fas fa-plus"></i> Add New Unit
-                </button>
+                <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+                    <button class="btn btn-primary" onclick="openUnitModal()">
+                        <i class="fas fa-plus"></i> Add New Unit
+                    </button>
+                    <button class="btn btn-secondary" id="assign-units-btn" onclick="assignUnitsToTeachers()">
+                        <i class="fas fa-user-check"></i> Assign Units
+                    </button>
+                </div>
             </div>
+            <div id="assign-units-message" style="margin-top: 12px; margin-bottom: 0; display: none;"></div>
             <div class="content-card">
                 <div class="card-header">
                     <h3 class="card-title">Search Units</h3>
@@ -8420,6 +8426,98 @@
             
             openModal('unit-modal');
         }
+
+        // Assign units to teachers function
+        async function assignUnitsToTeachers() {
+            const assignBtn = document.getElementById('assign-units-btn');
+            const messageDiv = document.getElementById('assign-units-message');
+            
+            if (!assignBtn) return;
+            
+            // Disable button and show spinner
+            assignBtn.disabled = true;
+            const originalContent = assignBtn.innerHTML;
+            assignBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Assigning...';
+            
+            // Hide any previous message
+            if (messageDiv) {
+                messageDiv.style.display = 'none';
+                messageDiv.innerHTML = '';
+            }
+            
+            try {
+                const response = await fetch(`/api/${window.COLLEGE_SLUG}/units/assign/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': window.csrftoken || ''
+                    },
+                    credentials: 'same-origin'
+                });
+                
+                // Check if response is JSON
+                const contentType = response.headers.get('content-type');
+                if (!contentType || !contentType.includes('application/json')) {
+                    const text = await response.text();
+                    console.error('Non-JSON response:', text.substring(0, 200));
+                    throw new Error(`Server returned ${response.status}: ${response.statusText}. Expected JSON but got ${contentType}`);
+                }
+                
+                const data = await response.json();
+                
+                // Re-enable button
+                assignBtn.disabled = false;
+                assignBtn.innerHTML = originalContent;
+                
+                // Show message
+                if (messageDiv) {
+                    messageDiv.style.display = 'block';
+                    
+                    if (data.success) {
+                        messageDiv.innerHTML = `
+                            <div style="padding: 12px 16px; background-color: #d1fae5; border: 1px solid #10b981; border-radius: 8px; color: #065f46; display: flex; align-items: center; gap: 8px;">
+                                <i class="fas fa-check-circle"></i>
+                                <span>${data.message || `${data.units_assigned} units assigned to ${data.teachers_count} teachers`}</span>
+                            </div>
+                        `;
+                    } else {
+                        messageDiv.innerHTML = `
+                            <div style="padding: 12px 16px; background-color: #fee2e2; border: 1px solid #ef4444; border-radius: 8px; color: #991b1b; display: flex; align-items: center; gap: 8px;">
+                                <i class="fas fa-exclamation-circle"></i>
+                                <span>${data.error || 'Failed to assign units'}</span>
+                            </div>
+                        `;
+                    }
+                }
+                
+                // Refresh units list if successful
+                if (data.success && typeof window.searchUnitsWithFilters === 'function') {
+                    await window.searchUnitsWithFilters();
+                }
+                
+            } catch (error) {
+                console.error('Error assigning units:', error);
+                
+                // Re-enable button
+                assignBtn.disabled = false;
+                assignBtn.innerHTML = originalContent;
+                
+                // Show error message
+                if (messageDiv) {
+                    messageDiv.style.display = 'block';
+                    const errorMsg = error.message || 'Failed to assign units. Please try again.';
+                    messageDiv.innerHTML = `
+                        <div style="padding: 12px 16px; background-color: #fee2e2; border: 1px solid #ef4444; border-radius: 8px; color: #991b1b; display: flex; align-items: center; gap: 8px;">
+                            <i class="fas fa-exclamation-circle"></i>
+                            <span>${errorMsg}</span>
+                        </div>
+                    `;
+                }
+            }
+        }
+        
+        // Make function globally accessible
+        window.assignUnitsToTeachers = assignUnitsToTeachers;
 
         // Form handlers
         async function handleStudentSubmit(e) {

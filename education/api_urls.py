@@ -19,8 +19,9 @@ urlpatterns = [
     
     # Units API
     path('units/', api_views.api_units_list, name='api_units_list'),
-    path('units/<int:pk>/', api_views.api_unit_detail, name='api_unit_detail'),
+    path('units/assign/', api_views.api_assign_units_to_teachers, name='api_assign_units_to_teachers'),
     path('units/my-units/', api_views.api_lecturer_units, name='api_lecturer_units'),
+    path('units/<int:pk>/', api_views.api_unit_detail, name='api_unit_detail'),
     
     # Global Units API
     path('global-units/', api_views.api_global_units_list, name='api_global_units_list'),

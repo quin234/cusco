@@ -1089,6 +1089,84 @@ def api_unit_detail(request, college_slug, pk):
 
 @login_required
 @csrf_exempt
+@require_http_methods(["POST"])
+def api_assign_units_to_teachers(request, college_slug):
+    """API endpoint for automatically assigning all units to teachers using round-robin distribution"""
+    from django.db import transaction
+    
+    college = get_college_from_slug(college_slug)
+    if not college:
+        return JsonResponse({'success': False, 'error': 'College not found'}, status=404)
+    
+    # Verify user has access to this college
+    try:
+        verify_user_college_access(request, college)
+    except PermissionDenied as e:
+        return JsonResponse({'success': False, 'error': str(e)}, status=403)
+    
+    # Only college admins can assign units
+    if not request.user.is_college_admin():
+        return JsonResponse({'success': False, 'error': 'Only college administrators can assign units'}, status=403)
+    
+    try:
+        with transaction.atomic():
+            # Get all units for this college
+            units = CollegeUnit.objects.filter(college=college).order_by('id')
+            
+            # Get all active lecturers for this college
+            lecturers = CustomUser.objects.filter(
+                college=college,
+                role='lecturer',
+                is_active=True
+            ).order_by('id')
+            
+            # Edge case: No teachers
+            if not lecturers.exists():
+                return JsonResponse({
+                    'success': False,
+                    'error': 'No teachers available for assignment',
+                    'units_assigned': 0,
+                    'teachers_count': 0
+                }, status=400)
+            
+            # Edge case: No units
+            if not units.exists():
+                return JsonResponse({
+                    'success': False,
+                    'error': 'No units to assign',
+                    'units_assigned': 0,
+                    'teachers_count': lecturers.count()
+                }, status=400)
+            
+            # Convert to lists for round-robin
+            units_list = list(units)
+            lecturers_list = list(lecturers)
+            
+            # Round-robin assignment
+            assigned_count = 0
+            for index, unit in enumerate(units_list):
+                # Assign to lecturer using modulo for round-robin
+                lecturer = lecturers_list[index % len(lecturers_list)]
+                unit.assigned_lecturer = lecturer
+                unit.save()
+                assigned_count += 1
+            
+            return JsonResponse({
+                'success': True,
+                'units_assigned': assigned_count,
+                'teachers_count': len(lecturers_list),
+                'message': f'{assigned_count} units assigned to {len(lecturers_list)} teachers'
+            })
+    
+    except Exception as e:
+        return JsonResponse({
+            'success': False,
+            'error': f'Failed to assign units: {str(e)}'
+        }, status=500)
+
+
+@login_required
+@csrf_exempt
 @require_http_methods(["GET"])
 def api_lecturer_units(request, college_slug):
     """API endpoint for lecturer's assigned units - ENFORCES COLLEGE ISOLATION"""

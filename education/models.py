@@ -39,6 +39,9 @@ class College(models.Model):
     parent_college = models.ForeignKey('self', on_delete=models.CASCADE, null=True, blank=True, related_name='branch_colleges', help_text="Parent college if this is a branch")
     max_branches = models.IntegerField(default=5, validators=[MinValueValidator(0)], help_text="Maximum number of branches this college can create")
     
+    # Subdomain for college URL
+    subdomain = models.CharField(max_length=100, unique=True, blank=True, null=True, help_text="Auto-generated subdomain for college URL (e.g., 'cambridge' for https://cambridge.smartcampus.co.ke)")
+    
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
@@ -48,6 +51,7 @@ class College(models.Model):
         indexes = [
             models.Index(fields=['registration_status']),  # For status filtering
             models.Index(fields=['email']),  # Already unique, but explicit index helps
+            models.Index(fields=['subdomain']),  # For subdomain lookups
         ]
     
     def __str__(self):
@@ -56,6 +60,53 @@ class College(models.Model):
     def get_slug(self):
         """Generate URL-friendly slug from college name"""
         return slugify(self.name)
+    
+    def generate_subdomain(self):
+        """
+        Generate a unique subdomain from college name.
+        Steps:
+        1. Take college name, convert to lowercase
+        2. Extract first word
+        3. Sanitize (keep only letters and numbers)
+        4. Ensure uniqueness by appending incrementing number if needed
+        """
+        if not self.name or not self.name.strip():
+            # Fallback to a default if name is empty
+            base_subdomain = 'college'
+        else:
+            # Step 1 & 2: Convert to lowercase and extract first word
+            first_word = self.name.lower().strip().split()[0]
+            
+            # Step 3: Sanitize - keep only letters and numbers
+            subdomain = re.sub(r'[^a-z0-9]', '', first_word)
+            
+            # If subdomain is empty after sanitization, use a default
+            if not subdomain:
+                base_subdomain = 'college'
+            else:
+                base_subdomain = subdomain
+        
+        # Step 4: Ensure uniqueness
+        subdomain = base_subdomain
+        counter = 1
+        while College.objects.filter(subdomain=subdomain).exclude(pk=self.pk if self.pk else None).exists():
+            subdomain = f"{base_subdomain}{counter}"
+            counter += 1
+        
+        return subdomain
+    
+    def get_full_url(self):
+        """Get the full college URL with subdomain"""
+        if not self.subdomain:
+            return None
+        return f"https://{self.subdomain}.smartcampus.co.ke"
+    
+    def save(self, *args, **kwargs):
+        """Override save to auto-generate subdomain if not set"""
+        # Only generate subdomain if it's not already set (for new records or if explicitly empty)
+        if not self.subdomain:
+            self.subdomain = self.generate_subdomain()
+        super().save(*args, **kwargs)
     
     def can_students_sign_in(self):
         """Check if students can sign in for nominal roll"""
