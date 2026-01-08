@@ -1,0 +1,1502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Time Dashboard - SmartCampus</title>
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'css/admin/admin.css' %}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --primary-color: #1e40af;
+            --primary-light: #3b82f6;
+            --bg-primary: #0f172a;
+            --bg-card: #1e293b;
+            --bg-card-hover: #334155;
+            --text-primary: #f8fafc;
+            --text-secondary: #cbd5e1;
+            --text-muted: #94a3b8;
+            --border-color: #334155;
+            --danger-color: #dc2626;
+            --danger-light: #ef4444;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        /* Top Navigation Bar */
+        .time-navbar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 60px;
+            background: var(--bg-card);
+            border-bottom: 1px solid var(--border-color);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            gap: 20px;
+        }
+
+        .time-navbar-left {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            flex: 1;
+        }
+
+        .time-navbar-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .generate-btn {
+            padding: 8px 20px;
+            background: var(--primary-color);
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            color: white;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .generate-btn:hover {
+            background: var(--primary-light);
+        }
+
+        .generate-btn:active {
+            transform: scale(0.98);
+        }
+
+        .view-dropdown {
+            position: relative;
+        }
+
+        .view-dropdown-btn {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            background: var(--bg-card-hover);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            color: var(--text-primary);
+            transition: all 0.2s;
+        }
+
+        .view-dropdown-btn:hover {
+            background: var(--border-color);
+        }
+
+        .view-dropdown-menu {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            margin-top: 4px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            min-width: 180px;
+            display: none;
+            z-index: 1001;
+        }
+
+        .view-dropdown-menu.show {
+            display: block;
+        }
+
+        .view-dropdown-item {
+            padding: 10px 16px;
+            cursor: pointer;
+            font-size: 14px;
+            color: var(--text-primary);
+            transition: background 0.2s;
+        }
+
+        .view-dropdown-item:hover {
+            background: var(--bg-card-hover);
+        }
+
+        .view-dropdown-item.active {
+            background: var(--primary-color);
+            color: white;
+        }
+
+        .nav-buttons {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .nav-btn {
+            padding: 8px 16px;
+            background: transparent;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            color: var(--text-primary);
+            transition: all 0.2s;
+        }
+
+        .nav-btn:hover {
+            background: var(--bg-card-hover);
+            border-color: var(--primary-light);
+        }
+
+        /* Main Container - Fixed Height, No Scrolling */
+        .time-container {
+            position: fixed;
+            top: 60px;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Timetable Grid Container */
+        .timetable-container {
+            flex: 1;
+            padding: 12px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+
+        .timetable-grid-wrapper {
+            flex: 1;
+            overflow: hidden;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 6px;
+            min-height: 0;
+        }
+
+        .timetable-grid {
+            width: 100%;
+            height: 100%;
+            border-collapse: collapse;
+            font-size: 8px;
+            table-layout: fixed;
+        }
+
+        .timetable-grid th,
+        .timetable-grid td {
+            border: 1px solid var(--border-color);
+            padding: 2px 3px;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .timetable-grid th {
+            background: var(--bg-card-hover);
+            font-weight: 600;
+            font-size: 8px;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            height: 20px;
+            color: var(--text-primary);
+        }
+
+        .timetable-grid th:first-child {
+            position: sticky;
+            left: 0;
+            z-index: 11;
+            background: var(--bg-card-hover);
+            width: 80px;
+        }
+
+        .timetable-grid td:first-child {
+            position: sticky;
+            left: 0;
+            z-index: 9;
+            background: var(--bg-card);
+            font-weight: 600;
+            font-size: 8px;
+            width: 80px;
+            color: var(--text-primary);
+        }
+
+        .timetable-grid td {
+            background: var(--bg-card);
+            height: 24px;
+            color: var(--text-primary);
+        }
+
+        .timetable-cell {
+            font-size: 8px;
+            color: var(--text-primary);
+        }
+
+        .time-slot-header {
+            font-size: 7px;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        /* Tooltip Styles */
+        .timetable-cell {
+            position: relative;
+            cursor: pointer;
+        }
+
+        .timetable-cell:hover {
+            background: var(--bg-card-hover);
+        }
+
+        .cell-tooltip {
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 8px 12px;
+            font-size: 11px;
+            white-space: nowrap;
+            z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            display: none;
+            margin-bottom: 4px;
+        }
+
+        .timetable-cell:hover .cell-tooltip {
+            display: block;
+        }
+
+        .tooltip-item {
+            margin: 4px 0;
+            color: var(--text-primary);
+        }
+
+        .tooltip-label {
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        /* Failed Units Container */
+        .failed-units-container {
+            height: 100px;
+            padding: 10px 12px;
+            background: var(--bg-card);
+            border-top: 1px solid var(--border-color);
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+
+        .failed-units-title {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 6px;
+        }
+
+        .failed-units-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(50px, 1fr));
+            gap: 4px;
+            height: calc(100% - 24px);
+            overflow: hidden;
+        }
+
+        .failed-unit-card {
+            aspect-ratio: 1;
+            background: rgba(220, 38, 38, 0.2);
+            border: 1px solid rgba(220, 38, 38, 0.4);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 9px;
+            font-weight: 600;
+            color: var(--danger-light);
+            min-width: 50px;
+            max-width: 50px;
+            position: relative;
+            cursor: pointer;
+        }
+
+        .failed-unit-card:hover {
+            background: rgba(220, 38, 38, 0.3);
+        }
+
+        .failed-unit-tooltip {
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 8px 12px;
+            font-size: 10px;
+            white-space: nowrap;
+            z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            display: none;
+            margin-bottom: 4px;
+            min-width: 150px;
+        }
+
+        .failed-unit-card:hover .failed-unit-tooltip {
+            display: block;
+        }
+
+        .failed-unit-tooltip-item {
+            margin: 3px 0;
+            color: var(--text-primary);
+        }
+
+        .failed-unit-tooltip-label {
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .failed-unit-tooltip-reason {
+            color: var(--danger-light);
+            font-weight: 600;
+            margin-top: 4px;
+        }
+
+        /* Floating Dialog Card */
+        .dialog-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 2000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .dialog-overlay.show {
+            display: flex;
+        }
+
+        .dialog-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+            max-width: 600px;
+            max-height: 80vh;
+            width: 90%;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .dialog-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: var(--bg-card-hover);
+        }
+
+        .dialog-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .dialog-close {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            font-size: 20px;
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+
+        .dialog-close:hover {
+            background: var(--bg-card);
+            color: var(--text-primary);
+        }
+
+        .dialog-body {
+            padding: 20px;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .dialog-item {
+            padding: 12px;
+            background: var(--bg-card-hover);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            margin-bottom: 8px;
+        }
+
+        .dialog-item-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 8px;
+        }
+
+        .dialog-item-details {
+            font-size: 12px;
+            color: var(--text-secondary);
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .dialog-item-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .dialog-item-label {
+            color: var(--text-muted);
+        }
+
+        .dialog-item-value {
+            color: var(--text-primary);
+            font-weight: 500;
+        }
+
+        /* Times Configuration Form */
+        .times-form {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .form-label {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .form-input {
+            padding: 8px 12px;
+            background: var(--bg-card-hover);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            color: var(--text-primary);
+            font-size: 14px;
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: var(--primary-light);
+        }
+
+        .time-range-inputs {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .time-input {
+            flex: 1;
+        }
+
+        .add-time-btn, .save-times-btn {
+            padding: 8px 16px;
+            background: var(--primary-color);
+            border: none;
+            border-radius: 6px;
+            color: white;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .add-time-btn:hover, .save-times-btn:hover {
+            background: var(--primary-light);
+        }
+
+        .time-slot-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 12px;
+            background: var(--bg-card-hover);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            margin-bottom: 8px;
+        }
+
+        .remove-time-btn {
+            background: var(--danger-color);
+            border: none;
+            border-radius: 4px;
+            color: white;
+            padding: 4px 8px;
+            cursor: pointer;
+            font-size: 11px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Top Navigation Bar -->
+    <nav class="time-navbar">
+        <div class="time-navbar-left">
+            <!-- View Dropdown -->
+            <div class="view-dropdown">
+                <button class="view-dropdown-btn" id="viewDropdownBtn">
+                    <span id="viewDropdownText">Lecturer View</span>
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="view-dropdown-menu" id="viewDropdownMenu">
+                    <div class="view-dropdown-item active" data-view="lecturer">Lecturer View</div>
+                    <div class="view-dropdown-item" data-view="courses">Courses View</div>
+                    <div class="view-dropdown-item" data-view="general">General View</div>
+                </div>
+            </div>
+
+            <!-- Navigation Buttons -->
+            <div class="nav-buttons">
+                <button class="nav-btn">Courses</button>
+                <button class="nav-btn">Units</button>
+                <button class="nav-btn">Classrooms</button>
+                <button class="nav-btn">Teachers</button>
+                <button class="nav-btn">Times</button>
+            </div>
+        </div>
+
+        <div class="time-navbar-right">
+            <!-- Generate New Button -->
+            <button class="generate-btn" id="generateBtn">
+                <i class="fas fa-plus"></i>
+                <span>GENERATE NEW</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Main Container -->
+    <div class="time-container">
+        <!-- Timetable Grid Container -->
+        <div class="timetable-container">
+            <div class="timetable-grid-wrapper">
+                <table class="timetable-grid" id="timetableGrid">
+                    <thead id="timetableHead">
+                        <!-- Headers will be dynamically generated -->
+                    </thead>
+                    <tbody id="timetableBody">
+                        <!-- Rows will be dynamically generated based on view -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Failed Units Container -->
+        <div class="failed-units-container">
+            <div class="failed-units-title">Failed Units</div>
+            <div class="failed-units-grid" id="failedUnitsGrid">
+                <!-- Failed unit cards will be dynamically generated -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Dialog Overlay -->
+    <div class="dialog-overlay" id="dialogOverlay">
+        <div class="dialog-card">
+            <div class="dialog-header">
+                <div class="dialog-title" id="dialogTitle">Dialog Title</div>
+                <button class="dialog-close" id="dialogClose">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="dialog-body" id="dialogBody">
+                <!-- Content will be dynamically generated -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize with saved data - MUST BE FIRST
+        let daysList = JSON.parse('{{ initial_days|escapejs }}');
+        let timeSlotsList = JSON.parse('{{ initial_time_slots|escapejs }}');
+        let classroomsList = JSON.parse('{{ initial_classrooms|escapejs }}');
+
+        // Generate time slots from saved configuration
+        function getTimeSlots() {
+            if (timeSlotsList && timeSlotsList.length > 0) {
+                return timeSlotsList.map(slot => slot.start_time || slot.startTime || '08:00');
+            }
+            // Default fallback
+            const slots = [];
+            for (let hour = 8; hour <= 17; hour++) {
+                slots.push(`${hour.toString().padStart(2, '0')}:00`);
+            }
+            return slots;
+        }
+
+        const timeSlots = getTimeSlots();
+        const days = daysList.length > 0 ? daysList : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+        const daysShort = days.map(d => d.substring(0, 3));
+
+        // Sample data for demonstration (frontend only)
+        const sampleData = {
+            lecturer: {
+                rows: ['Dr. Smith', 'Prof. Johnson', 'Dr. Williams', 'Ms. Brown', 'Dr. Davis'],
+                cells: {
+                    'Dr. Smith': {
+                        'Monday': { '08:00': 'CS101', '09:00': '', '10:00': 'CS102', '11:00': '', '12:00': '', '13:00': 'CS101', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Tuesday': { '08:00': '', '09:00': 'CS101', '10:00': '', '11:00': 'CS102', '12:00': '', '13:00': '', '14:00': 'CS101', '15:00': '', '16:00': '', '17:00': '' },
+                        'Wednesday': { '08:00': 'CS102', '09:00': '', '10:00': '', '11:00': 'CS101', '12:00': '', '13:00': '', '14:00': '', '15:00': 'CS102', '16:00': '', '17:00': '' },
+                        'Thursday': { '08:00': '', '09:00': 'CS101', '10:00': 'CS102', '11:00': '', '12:00': '', '13:00': '', '14:00': '', '15:00': 'CS101', '16:00': '', '17:00': '' },
+                        'Friday': { '08:00': 'CS101', '09:00': '', '10:00': '', '11:00': '', '12:00': 'CS102', '13:00': '', '14:00': 'CS101', '15:00': '', '16:00': '', '17:00': '' }
+                    },
+                    'Prof. Johnson': {
+                        'Monday': { '08:00': '', '09:00': 'MATH201', '10:00': '', '11:00': '', '12:00': '', '13:00': '', '14:00': 'MATH201', '15:00': '', '16:00': '', '17:00': '' },
+                        'Tuesday': { '08:00': 'MATH201', '09:00': '', '10:00': '', '11:00': 'MATH201', '12:00': '', '13:00': '', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Wednesday': { '08:00': '', '09:00': '', '10:00': 'MATH201', '11:00': '', '12:00': '', '13:00': 'MATH201', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Thursday': { '08:00': 'MATH201', '09:00': '', '10:00': '', '11:00': '', '12:00': 'MATH201', '13:00': '', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Friday': { '08:00': '', '09:00': '', '10:00': '', '11:00': 'MATH201', '12:00': '', '13:00': '', '14:00': '', '15:00': 'MATH201', '16:00': '', '17:00': '' }
+                    },
+                    'Dr. Williams': {
+                        'Monday': { '08:00': 'PHY301', '09:00': '', '10:00': '', '11:00': 'PHY301', '12:00': '', '13:00': '', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Tuesday': { '08:00': '', '09:00': 'PHY301', '10:00': '', '11:00': '', '12:00': '', '13:00': 'PHY301', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Wednesday': { '08:00': '', '09:00': '', '10:00': '', '11:00': '', '12:00': 'PHY301', '13:00': '', '14:00': '', '15:00': 'PHY302', '16:00': '', '17:00': '' },
+                        'Thursday': { '08:00': '', '09:00': '', '10:00': 'PHY301', '11:00': '', '12:00': '', '13:00': '', '14:00': 'PHY302', '15:00': '', '16:00': '', '17:00': '' },
+                        'Friday': { '08:00': '', '09:00': '', '10:00': '', '11:00': '', '12:00': '', '13:00': 'PHY302', '14:00': '', '15:00': '', '16:00': 'PHY301', '17:00': '' }
+                    },
+                    'Ms. Brown': {
+                        'Monday': { '08:00': '', '09:00': '', '10:00': '', '11:00': '', '12:00': '', '13:00': 'ENG101', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Tuesday': { '08:00': '', '09:00': '', '10:00': '', '11:00': '', '12:00': 'ENG101', '13:00': '', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Wednesday': { '08:00': 'ENG101', '09:00': '', '10:00': '', '11:00': '', '12:00': '', '13:00': '', '14:00': 'ENG101', '15:00': '', '16:00': '', '17:00': '' },
+                        'Thursday': { '08:00': '', '09:00': 'ENG101', '10:00': '', '11:00': '', '12:00': '', '13:00': '', '14:00': '', '15:00': 'ENG102', '16:00': '', '17:00': '' },
+                        'Friday': { '08:00': '', '09:00': '', '10:00': 'ENG102', '11:00': '', '12:00': '', '13:00': '', '14:00': '', '15:00': '', '16:00': 'ENG101', '17:00': '' }
+                    },
+                    'Dr. Davis': {
+                        'Monday': { '08:00': 'CHEM201', '09:00': '', '10:00': '', '11:00': '', '12:00': '', '13:00': '', '14:00': 'CHEM201', '15:00': '', '16:00': '', '17:00': '' },
+                        'Tuesday': { '08:00': '', '09:00': '', '10:00': 'CHEM201', '11:00': '', '12:00': '', '13:00': '', '14:00': '', '15:00': '', '16:00': 'CHEM202', '17:00': '' },
+                        'Wednesday': { '08:00': '', '09:00': 'CHEM201', '10:00': '', '11:00': '', '12:00': '', '13:00': 'CHEM202', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Thursday': { '08:00': '', '09:00': '', '10:00': '', '11:00': 'CHEM202', '12:00': '', '13:00': '', '14:00': '', '15:00': 'CHEM201', '16:00': '', '17:00': '' },
+                        'Friday': { '08:00': 'CHEM201', '09:00': '', '10:00': '', '11:00': '', '12:00': 'CHEM202', '13:00': '', '14:00': '', '15:00': '', '16:00': '', '17:00': '' }
+                    }
+                }
+            },
+            courses: {
+                rows: ['Computer Science', 'Mathematics', 'Physics', 'English', 'Chemistry'],
+                cells: {
+                    'Computer Science': {
+                        'Monday': { '08:00': 'CS101', '09:00': '', '10:00': 'CS102', '11:00': '', '12:00': '', '13:00': 'CS101', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Tuesday': { '08:00': '', '09:00': 'CS101', '10:00': '', '11:00': 'CS102', '12:00': '', '13:00': '', '14:00': 'CS101', '15:00': '', '16:00': '', '17:00': '' },
+                        'Wednesday': { '08:00': 'CS102', '09:00': '', '10:00': '', '11:00': 'CS101', '12:00': '', '13:00': '', '14:00': '', '15:00': 'CS102', '16:00': '', '17:00': '' },
+                        'Thursday': { '08:00': '', '09:00': 'CS101', '10:00': 'CS102', '11:00': '', '12:00': '', '13:00': '', '14:00': '', '15:00': 'CS101', '16:00': '', '17:00': '' },
+                        'Friday': { '08:00': 'CS101', '09:00': '', '10:00': '', '11:00': '', '12:00': 'CS102', '13:00': '', '14:00': 'CS101', '15:00': '', '16:00': '', '17:00': '' }
+                    },
+                    'Mathematics': {
+                        'Monday': { '08:00': '', '09:00': 'MATH201', '10:00': '', '11:00': '', '12:00': '', '13:00': '', '14:00': 'MATH201', '15:00': '', '16:00': '', '17:00': '' },
+                        'Tuesday': { '08:00': 'MATH201', '09:00': '', '10:00': '', '11:00': 'MATH201', '12:00': '', '13:00': '', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Wednesday': { '08:00': '', '09:00': '', '10:00': 'MATH201', '11:00': '', '12:00': '', '13:00': 'MATH201', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Thursday': { '08:00': 'MATH201', '09:00': '', '10:00': '', '11:00': '', '12:00': 'MATH201', '13:00': '', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Friday': { '08:00': '', '09:00': '', '10:00': '', '11:00': 'MATH201', '12:00': '', '13:00': '', '14:00': '', '15:00': 'MATH201', '16:00': '', '17:00': '' }
+                    },
+                    'Physics': {
+                        'Monday': { '08:00': 'PHY301', '09:00': '', '10:00': '', '11:00': 'PHY301', '12:00': '', '13:00': '', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Tuesday': { '08:00': '', '09:00': 'PHY301', '10:00': '', '11:00': '', '12:00': '', '13:00': 'PHY301', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Wednesday': { '08:00': '', '09:00': '', '10:00': '', '11:00': '', '12:00': 'PHY301', '13:00': '', '14:00': '', '15:00': 'PHY302', '16:00': '', '17:00': '' },
+                        'Thursday': { '08:00': '', '09:00': '', '10:00': 'PHY301', '11:00': '', '12:00': '', '13:00': '', '14:00': 'PHY302', '15:00': '', '16:00': '', '17:00': '' },
+                        'Friday': { '08:00': '', '09:00': '', '10:00': '', '11:00': '', '12:00': '', '13:00': 'PHY302', '14:00': '', '15:00': '', '16:00': 'PHY301', '17:00': '' }
+                    },
+                    'English': {
+                        'Monday': { '08:00': '', '09:00': '', '10:00': '', '11:00': '', '12:00': '', '13:00': 'ENG101', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Tuesday': { '08:00': '', '09:00': '', '10:00': '', '11:00': '', '12:00': 'ENG101', '13:00': '', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Wednesday': { '08:00': 'ENG101', '09:00': '', '10:00': '', '11:00': '', '12:00': '', '13:00': '', '14:00': 'ENG101', '15:00': '', '16:00': '', '17:00': '' },
+                        'Thursday': { '08:00': '', '09:00': 'ENG101', '10:00': '', '11:00': '', '12:00': '', '13:00': '', '14:00': '', '15:00': 'ENG102', '16:00': '', '17:00': '' },
+                        'Friday': { '08:00': '', '09:00': '', '10:00': 'ENG102', '11:00': '', '12:00': '', '13:00': '', '14:00': '', '15:00': '', '16:00': 'ENG101', '17:00': '' }
+                    },
+                    'Chemistry': {
+                        'Monday': { '08:00': 'CHEM201', '09:00': '', '10:00': '', '11:00': '', '12:00': '', '13:00': '', '14:00': 'CHEM201', '15:00': '', '16:00': '', '17:00': '' },
+                        'Tuesday': { '08:00': '', '09:00': '', '10:00': 'CHEM201', '11:00': '', '12:00': '', '13:00': '', '14:00': '', '15:00': '', '16:00': 'CHEM202', '17:00': '' },
+                        'Wednesday': { '08:00': '', '09:00': 'CHEM201', '10:00': '', '11:00': '', '12:00': '', '13:00': 'CHEM202', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Thursday': { '08:00': '', '09:00': '', '10:00': '', '11:00': 'CHEM202', '12:00': '', '13:00': '', '14:00': '', '15:00': 'CHEM201', '16:00': '', '17:00': '' },
+                        'Friday': { '08:00': 'CHEM201', '09:00': '', '10:00': '', '11:00': '', '12:00': 'CHEM202', '13:00': '', '14:00': '', '15:00': '', '16:00': '', '17:00': '' }
+                    }
+                }
+            },
+            general: {
+                rows: ['Room A', 'Room B', 'Room C', 'Room D', 'Room E'],
+                cells: {
+                    'Room A': {
+                        'Monday': { '08:00': 'CS101', '09:00': 'MATH201', '10:00': 'CS102', '11:00': 'MATH201', '12:00': '', '13:00': 'CS101', '14:00': 'MATH201', '15:00': '', '16:00': '', '17:00': '' },
+                        'Tuesday': { '08:00': 'PHY301', '09:00': 'CS101', '10:00': 'PHY301', '11:00': 'CS102', '12:00': '', '13:00': '', '14:00': 'CS101', '15:00': '', '16:00': '', '17:00': '' },
+                        'Wednesday': { '08:00': 'CS102', '09:00': 'MATH201', '10:00': '', '11:00': 'CS101', '12:00': '', '13:00': '', '14:00': '', '15:00': 'CS102', '16:00': '', '17:00': '' },
+                        'Thursday': { '08:00': '', '09:00': 'CS101', '10:00': 'CS102', '11:00': '', '12:00': '', '13:00': '', '14:00': '', '15:00': 'CS101', '16:00': '', '17:00': '' },
+                        'Friday': { '08:00': 'CS101', '09:00': '', '10:00': '', '11:00': '', '12:00': 'CS102', '13:00': '', '14:00': 'CS101', '15:00': '', '16:00': '', '17:00': '' }
+                    },
+                    'Room B': {
+                        'Monday': { '08:00': 'PHY301', '09:00': 'PHY301', '10:00': '', '11:00': '', '12:00': 'ENG101', '13:00': '', '14:00': 'ENG101', '15:00': '', '16:00': '', '17:00': 'PHY302' },
+                        'Tuesday': { '08:00': '', '09:00': 'PHY301', '10:00': '', '11:00': '', '12:00': '', '13:00': 'PHY301', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Wednesday': { '08:00': '', '09:00': '', '10:00': '', '11:00': '', '12:00': 'PHY301', '13:00': '', '14:00': '', '15:00': 'PHY302', '16:00': '', '17:00': '' },
+                        'Thursday': { '08:00': '', '09:00': '', '10:00': 'PHY301', '11:00': '', '12:00': '', '13:00': '', '14:00': 'PHY302', '15:00': '', '16:00': '', '17:00': '' },
+                        'Friday': { '08:00': '', '09:00': '', '10:00': '', '11:00': '', '12:00': '', '13:00': 'PHY302', '14:00': '', '15:00': '', '16:00': 'PHY301', '17:00': '' }
+                    },
+                    'Room C': {
+                        'Monday': { '08:00': 'CHEM201', '09:00': '', '10:00': 'ENG101', '11:00': '', '12:00': '', '13:00': '', '14:00': 'CHEM201', '15:00': '', '16:00': '', '17:00': '' },
+                        'Tuesday': { '08:00': '', '09:00': '', '10:00': 'CHEM201', '11:00': '', '12:00': '', '13:00': '', '14:00': '', '15:00': '', '16:00': 'CHEM202', '17:00': '' },
+                        'Wednesday': { '08:00': '', '09:00': 'CHEM201', '10:00': '', '11:00': '', '12:00': '', '13:00': 'CHEM202', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Thursday': { '08:00': '', '09:00': '', '10:00': '', '11:00': 'CHEM202', '12:00': '', '13:00': '', '14:00': '', '15:00': 'CHEM201', '16:00': '', '17:00': '' },
+                        'Friday': { '08:00': 'CHEM201', '09:00': '', '10:00': '', '11:00': '', '12:00': 'CHEM202', '13:00': '', '14:00': '', '15:00': '', '16:00': '', '17:00': '' }
+                    },
+                    'Room D': {
+                        'Monday': { '08:00': 'CS102', '09:00': 'CS101', '10:00': 'MATH201', '11:00': 'PHY301', '12:00': '', '13:00': '', '14:00': 'MATH201', '15:00': '', '16:00': '', '17:00': '' },
+                        'Tuesday': { '08:00': 'MATH201', '09:00': '', '10:00': '', '11:00': 'MATH201', '12:00': '', '13:00': '', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Wednesday': { '08:00': '', '09:00': '', '10:00': 'MATH201', '11:00': '', '12:00': '', '13:00': 'MATH201', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Thursday': { '08:00': 'MATH201', '09:00': '', '10:00': '', '11:00': '', '12:00': 'MATH201', '13:00': '', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Friday': { '08:00': '', '09:00': '', '10:00': '', '11:00': 'MATH201', '12:00': '', '13:00': '', '14:00': '', '15:00': 'MATH201', '16:00': '', '17:00': '' }
+                    },
+                    'Room E': {
+                        'Monday': { '08:00': 'ENG102', '09:00': 'CHEM201', '10:00': 'PHY302', '11:00': 'CS101', '12:00': '', '13:00': '', '14:00': '', '15:00': 'CHEM201', '16:00': '', '17:00': '' },
+                        'Tuesday': { '08:00': '', '09:00': '', '10:00': '', '11:00': '', '12:00': 'ENG101', '13:00': '', '14:00': '', '15:00': '', '16:00': '', '17:00': '' },
+                        'Wednesday': { '08:00': 'ENG101', '09:00': '', '10:00': '', '11:00': '', '12:00': '', '13:00': '', '14:00': 'ENG101', '15:00': '', '16:00': '', '17:00': '' },
+                        'Thursday': { '08:00': '', '09:00': 'ENG101', '10:00': '', '11:00': '', '12:00': '', '13:00': '', '14:00': '', '15:00': 'ENG102', '16:00': '', '17:00': '' },
+                        'Friday': { '08:00': '', '09:00': '', '10:00': 'ENG102', '11:00': '', '12:00': '', '13:00': '', '14:00': '', '15:00': '', '16:00': 'ENG101', '17:00': '' }
+                    }
+                }
+            }
+        };
+
+        const failedUnits = ['CS999', 'MATH999', 'PHY999', 'ENG999', 'CHEM999'];
+
+        let currentView = 'lecturer';
+
+        // Generate New Button
+        const generateBtn = document.getElementById('generateBtn');
+        generateBtn.addEventListener('click', async () => {
+            generateBtn.disabled = true;
+            generateBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Generating...</span>';
+            
+            try {
+                const response = await fetch(API_URLS.generate, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    }
+                });
+                const data = await response.json();
+                
+                if (data.success) {
+                    generatedTimetable = data.timetable;
+                    failedUnitsList = data.failed_units || [];
+                    
+                    // Update days and time slots from response
+                    if (data.days) daysList = data.days;
+                    if (data.time_slots) timeSlotsList = data.time_slots;
+                    
+                    updateTimetableHeaders();
+                    updateTimetableGrid();
+                    updateFailedUnits();
+                    
+                    // Show success message
+                    const message = `Timetable generated successfully!\n` +
+                        `${data.assigned_units || 0} units assigned\n` +
+                        `${data.failed_units?.length || 0} units failed`;
+                    alert(message);
+                } else {
+                    alert(`Error: ${data.error || 'Failed to generate timetable'}`);
+                }
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            } finally {
+                generateBtn.disabled = false;
+                generateBtn.innerHTML = '<i class="fas fa-plus"></i> <span>GENERATE NEW</span>';
+            }
+        });
+
+        // View Dropdown Toggle
+        const viewDropdownBtn = document.getElementById('viewDropdownBtn');
+        const viewDropdownMenu = document.getElementById('viewDropdownMenu');
+        const viewDropdownText = document.getElementById('viewDropdownText');
+
+        viewDropdownBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            viewDropdownMenu.classList.toggle('show');
+        });
+
+        document.addEventListener('click', () => {
+            viewDropdownMenu.classList.remove('show');
+        });
+
+        // View Selection
+        document.querySelectorAll('.view-dropdown-item').forEach(item => {
+            item.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const view = item.dataset.view;
+                currentView = view;
+                
+                // Update active state
+                document.querySelectorAll('.view-dropdown-item').forEach(i => i.classList.remove('active'));
+                item.classList.add('active');
+                
+                // Update button text
+                viewDropdownText.textContent = item.textContent;
+                
+                // Update grid
+                updateTimetableGrid();
+                viewDropdownMenu.classList.remove('show');
+            });
+        });
+
+        // Update Timetable Grid Headers
+        function updateTimetableHeaders() {
+            const thead = document.getElementById('timetableHead');
+            thead.innerHTML = '';
+            
+            // Get current time slots
+            const currentTimeSlots = getTimeSlots();
+            const currentDays = daysList.length > 0 ? daysList : days;
+            
+            // First row: Day headers
+            const headerRow1 = document.createElement('tr');
+            const emptyCell = document.createElement('th');
+            emptyCell.textContent = '';
+            headerRow1.appendChild(emptyCell);
+            
+            currentDays.forEach(day => {
+                const th = document.createElement('th');
+                th.colSpan = currentTimeSlots.length;
+                th.textContent = day;
+                headerRow1.appendChild(th);
+            });
+            thead.appendChild(headerRow1);
+            
+            // Second row: Time slot headers
+            const headerRow2 = document.createElement('tr');
+            const emptyCell2 = document.createElement('th');
+            emptyCell2.textContent = '';
+            headerRow2.appendChild(emptyCell2);
+            
+            currentDays.forEach(() => {
+                currentTimeSlots.forEach(time => {
+                    const th = document.createElement('th');
+                    th.className = 'time-slot-header';
+                    th.textContent = time;
+                    headerRow2.appendChild(th);
+                });
+            });
+            thead.appendChild(headerRow2);
+        }
+
+        // Update Timetable Grid
+        function updateTimetableGrid() {
+            const tbody = document.getElementById('timetableBody');
+            
+            // Get current time slots and days
+            const currentTimeSlots = getTimeSlots();
+            const currentDays = daysList.length > 0 ? daysList : days;
+            
+            tbody.innerHTML = '';
+            
+            // If we have generated timetable, use it
+            if (generatedTimetable) {
+                // Determine rows based on view
+                let rows = [];
+                if (currentView === 'general' && classroomsList.length > 0) {
+                    rows = classroomsList.map(c => c.name);
+                } else if (currentView === 'lecturer') {
+                    // Get unique lecturers from generated timetable
+                    const lecturers = new Set();
+                    Object.values(generatedTimetable).forEach(dayData => {
+                        Object.values(dayData).forEach(slotData => {
+                            slotData.forEach(entry => {
+                                if (entry.teacher_name) lecturers.add(entry.teacher_name);
+                            });
+                        });
+                    });
+                    rows = Array.from(lecturers).sort();
+                } else if (currentView === 'courses') {
+                    // Get unique courses from generated timetable
+                    const courses = new Set();
+                    Object.values(generatedTimetable).forEach(dayData => {
+                        Object.values(dayData).forEach(slotData => {
+                            slotData.forEach(entry => {
+                                if (entry.course_name) courses.add(entry.course_name);
+                            });
+                        });
+                    });
+                    rows = Array.from(courses).sort();
+                }
+                
+                rows.forEach(row => {
+                    const tr = document.createElement('tr');
+                    
+                    // Row header
+                    const rowHeader = document.createElement('td');
+                    rowHeader.textContent = row;
+                    tr.appendChild(rowHeader);
+                    
+                    // Day cells with time slots
+                    currentDays.forEach(day => {
+                        currentTimeSlots.forEach(time => {
+                            const td = document.createElement('td');
+                            td.className = 'timetable-cell';
+                            
+                            // Find matching entries in generated timetable
+                            const slotEntries = generatedTimetable[day]?.[time] || [];
+                            const matchingEntries = slotEntries.filter(entry => {
+                                if (currentView === 'lecturer') {
+                                    return entry.teacher_name === row;
+                                } else if (currentView === 'courses') {
+                                    return entry.course_name === row || 
+                                           entry.courses.some(c => c.course_name === row);
+                                } else if (currentView === 'general') {
+                                    return entry.classroom_name === row;
+                                }
+                                return false;
+                            });
+                            
+                            // Display unit codes (no duplicates for same course)
+                            const unitCodes = [];
+                            const seenUnits = new Set();
+                            matchingEntries.forEach(entry => {
+                                const key = `${entry.unit_code}-${entry.course_code}`;
+                                if (!seenUnits.has(key)) {
+                                    unitCodes.push(entry.unit_code);
+                                    seenUnits.add(key);
+                                }
+                            });
+                            
+                            if (unitCodes.length > 0) {
+                                td.textContent = unitCodes.join(', ');
+                                
+                                // Add tooltip
+                                const tooltip = document.createElement('div');
+                                tooltip.className = 'cell-tooltip';
+                                matchingEntries.forEach(entry => {
+                                    const tooltipItem = document.createElement('div');
+                                    tooltipItem.className = 'tooltip-item';
+                                    tooltipItem.innerHTML = `
+                                        <div><span class="tooltip-label">Unit:</span> ${entry.unit_code} - ${entry.unit_name}</div>
+                                        <div><span class="tooltip-label">Teacher:</span> ${entry.teacher_name}</div>
+                                        <div><span class="tooltip-label">Course:</span> ${entry.course_code}</div>
+                                        <div><span class="tooltip-label">Semester:</span> ${entry.semester}</div>
+                                        ${entry.classroom_name ? `<div><span class="tooltip-label">Classroom:</span> ${entry.classroom_name}</div>` : ''}
+                                    `;
+                                    tooltip.appendChild(tooltipItem);
+                                });
+                                td.appendChild(tooltip);
+                            }
+                            
+                            tr.appendChild(td);
+                        });
+                    });
+                    
+                    tbody.appendChild(tr);
+                });
+            } else {
+                // Use sample data if no generated timetable
+                const data = sampleData[currentView];
+                
+                // Determine rows based on view
+                let rows = [];
+                if (currentView === 'general' && classroomsList.length > 0) {
+                    rows = classroomsList.map(c => c.name);
+                } else {
+                    rows = data.rows;
+                }
+                
+                rows.forEach(row => {
+                    const tr = document.createElement('tr');
+                    
+                    // Row header
+                    const rowHeader = document.createElement('td');
+                    rowHeader.textContent = row;
+                    tr.appendChild(rowHeader);
+                    
+                    // Day cells with time slots
+                    currentDays.forEach(day => {
+                        currentTimeSlots.forEach(time => {
+                            const td = document.createElement('td');
+                            const cellData = data.cells[row]?.[day]?.[time] || '';
+                            td.textContent = cellData;
+                            td.className = 'timetable-cell';
+                            tr.appendChild(td);
+                        });
+                    });
+                    
+                    tbody.appendChild(tr);
+                });
+            }
+        }
+
+        // Update Failed Units
+        function updateFailedUnits() {
+            const grid = document.getElementById('failedUnitsGrid');
+            grid.innerHTML = '';
+            
+            // Use failed units from generation if available, otherwise use sample data
+            const unitsToDisplay = failedUnitsList.length > 0 ? failedUnitsList : failedUnits.map(code => ({ unit_code: code }));
+            
+            unitsToDisplay.forEach(unit => {
+                const card = document.createElement('div');
+                card.className = 'failed-unit-card';
+                card.textContent = unit.unit_code || unit;
+                
+                // Add tooltip if we have detailed info
+                if (unit.reason || unit.unit_name || unit.teacher_name || unit.course_name) {
+                    const tooltip = document.createElement('div');
+                    tooltip.className = 'failed-unit-tooltip';
+                    
+                    let tooltipContent = '';
+                    if (unit.unit_name) {
+                        tooltipContent += `<div class="failed-unit-tooltip-item"><span class="failed-unit-tooltip-label">Unit:</span> ${unit.unit_code} - ${unit.unit_name}</div>`;
+                    } else {
+                        tooltipContent += `<div class="failed-unit-tooltip-item"><span class="failed-unit-tooltip-label">Unit:</span> ${unit.unit_code}</div>`;
+                    }
+                    
+                    if (unit.teacher_name) {
+                        tooltipContent += `<div class="failed-unit-tooltip-item"><span class="failed-unit-tooltip-label">Teacher:</span> ${unit.teacher_name}</div>`;
+                    }
+                    
+                    if (unit.course_name) {
+                        tooltipContent += `<div class="failed-unit-tooltip-item"><span class="failed-unit-tooltip-label">Course:</span> ${unit.course_name}</div>`;
+                    }
+                    
+                    if (unit.reason) {
+                        tooltipContent += `<div class="failed-unit-tooltip-reason">Reason: ${unit.reason}</div>`;
+                    } else {
+                        tooltipContent += `<div class="failed-unit-tooltip-reason">No available time slot</div>`;
+                    }
+                    
+                    tooltip.innerHTML = tooltipContent;
+                    card.appendChild(tooltip);
+                }
+                
+                grid.appendChild(card);
+            });
+        }
+
+        // Dialog Management
+        const dialogOverlay = document.getElementById('dialogOverlay');
+        const dialogTitle = document.getElementById('dialogTitle');
+        const dialogBody = document.getElementById('dialogBody');
+        const dialogClose = document.getElementById('dialogClose');
+
+        function showDialog(title, content) {
+            dialogTitle.textContent = title;
+            dialogBody.innerHTML = content;
+            dialogOverlay.classList.add('show');
+        }
+
+        function hideDialog() {
+            dialogOverlay.classList.remove('show');
+        }
+
+        dialogClose.addEventListener('click', hideDialog);
+        dialogOverlay.addEventListener('click', (e) => {
+            if (e.target === dialogOverlay) {
+                hideDialog();
+            }
+        });
+
+        // API Functions
+        const API_URLS = {
+            courses: '{{ api_courses_url }}',
+            units: '{{ api_units_url }}',
+            teachers: '{{ api_teachers_url }}',
+            times: '{{ api_times_url }}',
+            classrooms: '{{ api_classrooms_url }}',
+            generate: '{{ api_generate_url }}'
+        };
+
+        // Store generated timetable data
+        let generatedTimetable = null;
+        let failedUnitsList = [];
+
+        async function fetchCourses() {
+            try {
+                const response = await fetch(API_URLS.courses);
+                const data = await response.json();
+                if (data.success) {
+                    let content = '';
+                    data.courses.forEach(course => {
+                        const yearBreakdown = Object.entries(course.year_breakdown)
+                            .map(([year, count]) => `Year ${year}: ${count}`)
+                            .join(', ');
+                        content += `
+                            <div class="dialog-item">
+                                <div class="dialog-item-title">${course.name}</div>
+                                <div class="dialog-item-details">
+                                    <div class="dialog-item-row">
+                                        <span class="dialog-item-label">Total Students:</span>
+                                        <span class="dialog-item-value">${course.total_students}</span>
+                                    </div>
+                                    <div class="dialog-item-row">
+                                        <span class="dialog-item-label">Semester Students:</span>
+                                        <span class="dialog-item-value">${course.semester_students}</span>
+                                    </div>
+                                    <div class="dialog-item-row">
+                                        <span class="dialog-item-label">By Year:</span>
+                                        <span class="dialog-item-value">${yearBreakdown || 'N/A'}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    });
+                    showDialog('Courses', content || '<p>No courses found</p>');
+                } else {
+                    showDialog('Error', `<p>${data.error || 'Failed to fetch courses'}</p>`);
+                }
+            } catch (error) {
+                showDialog('Error', `<p>Failed to fetch courses: ${error.message}</p>`);
+            }
+        }
+
+        async function fetchUnits() {
+            try {
+                const response = await fetch(API_URLS.units);
+                const data = await response.json();
+                if (data.success) {
+                    let content = '';
+                    data.units.forEach(unit => {
+                        content += `
+                            <div class="dialog-item">
+                                <div class="dialog-item-title">${unit.name || unit.code}</div>
+                                <div class="dialog-item-details">
+                                    <div class="dialog-item-row">
+                                        <span class="dialog-item-label">Code:</span>
+                                        <span class="dialog-item-value">${unit.code}</span>
+                                    </div>
+                                    <div class="dialog-item-row">
+                                        <span class="dialog-item-label">Courses:</span>
+                                        <span class="dialog-item-value">${unit.courses.join(', ')}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    });
+                    showDialog('Units', content || '<p>No units found</p>');
+                } else {
+                    showDialog('Error', `<p>${data.error || 'Failed to fetch units'}</p>`);
+                }
+            } catch (error) {
+                showDialog('Error', `<p>Failed to fetch units: ${error.message}</p>`);
+            }
+        }
+
+        async function fetchTeachers() {
+            try {
+                const response = await fetch(API_URLS.teachers);
+                const data = await response.json();
+                if (data.success) {
+                    let content = `<div class="dialog-item">
+                        <div class="dialog-item-title">Total Teachers: ${data.total}</div>
+                    </div>`;
+                    data.teachers.forEach(teacher => {
+                        content += `
+                            <div class="dialog-item">
+                                <div class="dialog-item-title">${teacher.name}</div>
+                                <div class="dialog-item-details">
+                                    <div class="dialog-item-row">
+                                        <span class="dialog-item-label">Username:</span>
+                                        <span class="dialog-item-value">${teacher.username}</span>
+                                    </div>
+                                    <div class="dialog-item-row">
+                                        <span class="dialog-item-label">Units Assigned:</span>
+                                        <span class="dialog-item-value">${teacher.units_count}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    });
+                    showDialog('Teachers', content || '<p>No teachers found</p>');
+                } else {
+                    showDialog('Error', `<p>${data.error || 'Failed to fetch teachers'}</p>`);
+                }
+            } catch (error) {
+                showDialog('Error', `<p>Failed to fetch teachers: ${error.message}</p>`);
+            }
+        }
+
+        async function loadTimes() {
+            try {
+                const response = await fetch(API_URLS.times);
+                const data = await response.json();
+                if (data.success) {
+                    if (data.days && data.days.length > 0) {
+                        daysList = data.days;
+                    }
+                    if (data.time_slots && data.time_slots.length > 0) {
+                        timeSlotsList = data.time_slots;
+                    }
+                    updateTimetableGrid();
+                }
+            } catch (error) {
+                console.error('Failed to load times:', error);
+            }
+        }
+
+        function showTimesDialog() {
+            let content = `
+                <div class="times-form">
+                    <div class="form-group">
+                        <label class="form-label">Days</label>
+                        <input type="text" class="form-input" id="daysInput" value="${daysList.join(', ')}" placeholder="Monday, Tuesday, Wednesday, Thursday, Friday">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Time Slots</label>
+                        <div id="timeSlotsContainer">
+                            ${timeSlotsList.map((slot, idx) => `
+                                <div class="time-slot-item">
+                                    <span>${slot.name || slot.start_time} - ${slot.end_time}</span>
+                                    <button class="remove-time-btn" onclick="removeTimeSlot(${idx})">Remove</button>
+                                </div>
+                            `).join('')}
+                        </div>
+                        <div class="time-range-inputs">
+                            <input type="time" class="form-input time-input" id="startTime" value="08:00">
+                            <span>-</span>
+                            <input type="time" class="form-input time-input" id="endTime" value="17:00">
+                            <button class="add-time-btn" onclick="addTimeSlot()">Add</button>
+                        </div>
+                    </div>
+                    <button class="save-times-btn" onclick="saveTimes()">Save Configuration</button>
+                </div>
+            `;
+            showDialog('Times Configuration', content);
+        }
+
+        function addTimeSlot() {
+            const startTime = document.getElementById('startTime').value;
+            const endTime = document.getElementById('endTime').value;
+            if (startTime && endTime) {
+                timeSlotsList.push({
+                    name: `${startTime}-${endTime}`,
+                    start_time: startTime,
+                    end_time: endTime
+                });
+                showTimesDialog();
+            }
+        }
+
+        function removeTimeSlot(index) {
+            timeSlotsList.splice(index, 1);
+            showTimesDialog();
+        }
+
+        async function saveTimes() {
+            const daysInput = document.getElementById('daysInput').value;
+            const days = daysInput.split(',').map(d => d.trim()).filter(d => d);
+            
+            try {
+                const response = await fetch(API_URLS.times, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({
+                        days: days,
+                        time_slots: timeSlotsList
+                    })
+                });
+                const data = await response.json();
+                if (data.success) {
+                    daysList = data.days || days;
+                    timeSlotsList = data.time_slots || timeSlotsList;
+                    hideDialog();
+                    updateTimetableHeaders();
+                    updateTimetableGrid();
+                } else {
+                    alert(`Error: ${data.error || 'Failed to save configuration'}`);
+                }
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            }
+        }
+
+        async function fetchClassrooms() {
+            try {
+                const response = await fetch(API_URLS.classrooms);
+                const data = await response.json();
+                if (data.success) {
+                    classroomsList = data.classrooms || [];
+                    let content = '';
+                    if (classroomsList.length === 0) {
+                        content = '<p>No classrooms configured. Click "Add Classroom" to create one.</p>';
+                    } else {
+                        classroomsList.forEach(classroom => {
+                            content += `
+                                <div class="dialog-item">
+                                    <div class="dialog-item-title">${classroom.name}</div>
+                                    <div class="dialog-item-details">
+                                        <div class="dialog-item-row">
+                                            <span class="dialog-item-label">Short Name:</span>
+                                            <span class="dialog-item-value">${classroom.short_name}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            `;
+                        });
+                    }
+                    showDialog('Classrooms', content);
+                } else {
+                    showDialog('Error', `<p>${data.error || 'Failed to fetch classrooms'}</p>`);
+                }
+            } catch (error) {
+                showDialog('Error', `<p>Failed to fetch classrooms: ${error.message}</p>`);
+            }
+        }
+
+        function showClassroomsDialog() {
+            let content = `
+                <div class="times-form">
+                    <div class="form-group">
+                        <label class="form-label">Classrooms</label>
+                        <div id="classroomsContainer">
+                            ${classroomsList.map((classroom, idx) => `
+                                <div class="time-slot-item">
+                                    <span>${classroom.name} (${classroom.short_name})</span>
+                                    <button class="remove-time-btn" onclick="removeClassroom(${idx})">Remove</button>
+                                </div>
+                            `).join('')}
+                        </div>
+                        <div style="display: flex; gap: 8px; margin-top: 8px;">
+                            <input type="text" class="form-input" id="classroomName" placeholder="Classroom Name" style="flex: 1;">
+                            <input type="text" class="form-input" id="classroomShortName" placeholder="Short Name" style="flex: 1;">
+                            <button class="add-time-btn" onclick="addClassroom()">Add</button>
+                        </div>
+                    </div>
+                    <button class="save-times-btn" onclick="saveClassrooms()">Save All Classrooms</button>
+                </div>
+            `;
+            showDialog('Classrooms Configuration', content);
+        }
+
+        function addClassroom() {
+            const name = document.getElementById('classroomName').value.trim();
+            const shortName = document.getElementById('classroomShortName').value.trim();
+            if (name && shortName) {
+                // Check for duplicates
+                if (classroomsList.some(c => c.name === name || c.short_name === shortName)) {
+                    alert('Classroom name or short name already exists');
+                    return;
+                }
+                classroomsList.push({
+                    name: name,
+                    short_name: shortName
+                });
+                document.getElementById('classroomName').value = '';
+                document.getElementById('classroomShortName').value = '';
+                showClassroomsDialog();
+            } else {
+                alert('Please enter both name and short name');
+            }
+        }
+
+        function removeClassroom(index) {
+            classroomsList.splice(index, 1);
+            showClassroomsDialog();
+        }
+
+        async function saveClassrooms() {
+            try {
+                const response = await fetch(API_URLS.classrooms, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({
+                        classrooms: classroomsList
+                    })
+                });
+                const data = await response.json();
+                if (data.success) {
+                    classroomsList = data.classrooms || classroomsList;
+                    hideDialog();
+                    updateTimetableGrid();
+                } else {
+                    alert(`Error: ${data.error || 'Failed to save classrooms'}`);
+                }
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            }
+        }
+
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+
+        // Navigation Button Handlers
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const text = btn.textContent.trim();
+                if (text === 'Courses') {
+                    fetchCourses();
+                } else if (text === 'Units') {
+                    fetchUnits();
+                } else if (text === 'Teachers') {
+                    fetchTeachers();
+                } else if (text === 'Times') {
+                    showTimesDialog();
+                } else if (text === 'Classrooms') {
+                    showClassroomsDialog();
+                }
+            });
+        });
+
+        // Initialize
+        updateTimetableHeaders();
+        updateTimetableGrid();
+        updateFailedUnits();
+        loadTimes();
+    </script>
+</body>
+</html>

@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     'superadmin',
     'accounts',
     'timetable',
+    'timeapp',
 ]
 
 MIDDLEWARE = [

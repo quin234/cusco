@@ -1,0 +1,317 @@
+Here is the **updated simple prompt**, with **all separating lines removed** and nothing else changed:
+
+---
+
+**Prompt: Create Frontend Timetable App (`time`)**
+
+Create a new app called **`time`** for timetable generation and display.
+Build **frontend UI only**. Do **not** design or implement backend logic.
+
+From the **college landing page**, add a **“Time”** button that opens the **Time App Dashboard**.
+
+The dashboard must be **compact, fixed-height, and intact** with **no scrolling**.
+
+Top navigation bar must contain:
+
+* A **View dropdown** with:
+
+  * Lecturer View
+  * Courses View
+  * General View
+* Navigation buttons:
+
+  * Courses
+  * Units
+  * Classrooms
+  * Teachers
+  * Times
+
+Main body must display a **timetable grid**:
+
+* Columns are **static**:
+
+  * Days: Monday to Friday
+  * Time: 08:00 to 17:00
+* Columns can be names defined in Times
+* Rows are **dynamic** based on View selection:
+
+  * Lecturer View → rows represent lecturers
+  * Courses View → rows represent courses
+  * General View → shared rows
+
+Grid must be:
+
+* Compact and dense
+* Fully visible without scrolling
+* Small cells
+* Display **unit codes only**
+
+Below the grid, display a **fixed container** for failed units:
+
+* Small square cards
+* Grid layout
+* Each card shows **unit code only**
+* No scrolling
+
+Design constraints:
+
+* Frontend only
+* No backend
+* No scrollbars
+* Clean, compact layout
+
+Expected result:
+
+* Timetable dashboard UI renders correctly
+* View selection updates rows
+* Failed units are clearly visible
+* Entire dashboard fits on one screen
+
+new prompt.
+**Prompt: Update Time App Dashboard (Frontend Only)**
+
+Update the **Time App dashboard UI** to match the **dark theme** used in the rest of the application.
+
+In the **top navigation bar**, add a button:
+
+* **GENERATE NEW**
+* Button is **UI only** (no logic or backend implementation yet)
+
+Timetable grid requirements:
+
+* Use a **dark theme** consistent with the app
+* Columns represent **days**:
+
+  * Monday to Friday
+* Each day must contain **time slots from 08:00 to 17:00**
+* Ensure **every time slot** from morning to evening exists for **each day**
+* Time slots should be generated **by default**
+* Time configuration will later be driven by a `times` configuration (do not implement yet)
+
+Grid behavior:
+
+* Columns (days and time) are **static**
+* Rows change based on selected View:
+
+  * Lecturer View
+  * Courses View
+  * General View
+* Display **unit codes only** in cells
+* Compact layout with **small cells**
+* Entire grid fits on screen with **no scrolling**
+
+Failed units section:
+
+* Below the grid
+* Dark-themed container
+* Small square cards
+* Display **unit code only**
+* No scrolling
+
+Constraints:
+
+* Frontend only
+* No backend logic
+* No generation logic yet
+* Clean, dense, dark UI
+
+Expected result:
+
+* Dark-themed timetable dashboard
+* Time slots from 08:00–17:00 visible for every weekday
+* GENERATE NEW button visible but inactive
+* Dashboard remains compact and intact
+
+
+---
+
+**Prompt: Update Time App Sections (Compact, Dark Theme)**
+
+Update the **Time App dashboard sections** as follows. Maintain **dark theme**, **compact layout**, and **floating dialog cards**. No unnecessary UI elements.
+
+**Courses Section**
+
+* Create an API to fetch **courses whose students are active**
+* On click, display a **floating dialog card**
+* List **course names only** (no course codes)
+* For each course, display:
+
+  * Total students per **semester**
+  * Total students per **year**
+* Layout must be compact and readable
+* No scrolling inside the dialog if possible
+
+**Units Section**
+
+* Display **units whose courses exist in the active courses list**
+* Same compact floating dialog card layout
+* Show:
+
+  * Unit name or unit code only
+  * Associated course(s)
+* Ensure only relevant units are displayed
+
+**Teachers Section**
+
+* Display **teachers whose units appear in the filtered units list**
+* Show:
+
+  * Total number of such teachers
+  * List teachers in a compact format
+* No unrelated teachers should appear
+
+**Times Section**
+
+* Allow defining:
+
+  * Days (e.g. Monday–Friday)
+  * Time ranges (e.g. 08:00–17:00)
+* Allow saving these configurations
+* These defined days and times will later be used to:
+
+  * Build timetable grid columns
+* UI only if needed, logic can be minimal
+
+Constraints:
+
+* Maintain dark theme
+* Compact UI
+* Floating dialog cards
+* No timetable generation logic yet
+* Clean, focused presentation
+
+Expected result:
+
+* Courses, Units, Teachers, and Times sections display correct filtered data
+* UI remains consistent, compact, and ready for timetable integration later
+
+--
+
+
+
+**Prompt: Implement Backend for Times and Classrooms Configuration**
+
+Implement backend support for **Times** and **Classrooms** configuration in the **Time App** and allow the dashboard body to adapt to these settings once saved.
+
+**Classrooms**
+
+* Define classrooms with:
+
+  * Classroom name
+  * Short name / alias
+* Allow adding **multiple classrooms**
+* Save **all classrooms at once** in a single action
+* Validate duplicates before saving
+
+**Times**
+
+* Define:
+
+  * Days (e.g. Monday–Friday)
+  * Time slots (start time, end time, interval)
+* Save time configurations to the database
+* These configurations become the **source of truth** for the timetable grid
+
+**After Save Behavior**
+
+* Once Times or Classrooms are saved:
+
+  * Automatically update the timetable dashboard body
+  * Grid columns adjust to saved days and time slots
+  * Grid rows adjust to saved classrooms where applicable
+* No page reloads
+* Maintain compact, dark-themed layout
+
+**Constraints**
+
+* Backend logic only for Times and Classrooms
+* No timetable generation logic yet
+* Ensure data integrity and reusability
+* Prepare structures for future timetable generation
+
+**Expected Outcome**
+
+* Times and classrooms can be defined and saved
+* Timetable grid dynamically reflects saved configurations
+* System is ready for timetable generation logic later
+
+
+**Prompt: Implement Timetable Generation Algorithm (
+    GENERATE NEW)**
+
+Implement the **timetable generation algorithm** for the Time App with the following rules and constraints.
+
+**Inclusion Rules**
+
+1. Only include **courses with active students**.
+2. Only include **units that have associated courses**.
+3. Only include **teachers who have units assigned**.
+4. For a unit to be added to the timetable:
+
+   * Must belong to a course
+   * Must have at least one student in the semester
+   * Must have a teacher assigned
+
+**Scheduling Rules**
+
+1. Courses that **share the same units** must share the **same time slot**.
+2. Time slots come from the **Times configuration** (Days and Hours defined previously).
+3. Classrooms DEFINED are **assigned * TO EACH SLOT WITHOUR OVERLAP;
+
+**Grid Display**
+
+1. Display **unit codes only** in each cell.
+2. On hover, show a **tooltip** containing:
+
+   * Teacher name
+   * Course code
+   * Semester
+3. Ensure **no repeated unit codes** within the week for the same course.
+4. Units shared by multiple courses appear **once per shared time slot**.
+
+**Constraints**
+
+* Respect **saved Times** (days & hours) and **Classroom configurations**.
+* Keep **dark theme** and **compact grid**.
+* Ensure **all included units meet the inclusion rules**.
+
+**Expected Outcome**
+
+* A complete timetable grid with valid units assigned to time slots.
+* Unit codes visible in grid cells, full details in hover tooltips.
+* Shared units appear **once per slot** for all courses taking them.
+* Only courses with active students, valid units, and assigned teachers appear.
+
+
+**Prompt: Update Timetable Generation Algorithm**
+
+Update the timetable generation algorithm to **evenly distribute units across the week** using the available days and time slots.
+
+**Algorithm Updates**
+
+1. Distribute units **across all weekdays** before reusing the same day.
+2. Avoid clustering units on a single day when other days have free slots.
+3. Each unit may appear **only once per week**.
+4. Shared units (units taken by multiple courses) must still occupy **one common time slot**.
+
+**Failed Units Handling**
+
+1. If a unit cannot be assigned a valid time slot after all days and times are exhausted, mark it as **failed**.
+2. Display all failed units in the **Failed Units section at the bottom** of the timetable.
+3. Failed units should be displayed as **small square cards** showing **unit code only**.
+4. Failed units must include hover tooltips explaining the reason (e.g. no available slot, missing teacher, or conflicts).
+
+**Display Rules (unchanged)**
+
+* Grid columns: Days × Time slots (from saved Times configuration).
+* Grid rows: Based on selected view (courses, lecturers, or general).
+* Unit card shows **unit code only**.
+* Full details appear **on hover**.
+
+**Expected Result**
+
+* Units are spread evenly from Monday to Friday.
+* No duplicate units in the week.
+* Any unit without a slot appears clearly in the Failed Units section.
+* Timetable grid remains compact and intact.
+

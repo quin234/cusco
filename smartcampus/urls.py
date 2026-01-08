@@ -56,6 +56,9 @@ urlpatterns = [
     # Timetable app routes
     path('timetable/', include('timetable.urls')),
     
+    # Time app routes
+    path('time/', include('timeapp.urls')),
+    
     # Education app routes (college admin portal, college-specific pages)
     path('', include('education.urls')),
 ]
