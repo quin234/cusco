@@ -7,7 +7,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 from education.middleware import college_required
 from education.models import CollegeCourse, CollegeUnit, CollegeCourseUnit, Student, CustomUser, College, Enrollment
-from .models import TimeAppTimeConfig, TimeAppClassroom
+from .models import TimeAppTimeConfig, TimeAppClassroom, TimeAppTimetable
 import json
 from collections import defaultdict
 
@@ -375,8 +375,47 @@ def api_generate_timetable(request):
     """Generate timetable based on inclusion and scheduling rules"""
     try:
         college = request.user.college
-        current_academic_year = college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
-        current_semester = college.current_semester or 1
+        
+        # Get academic year and semester from request body
+        try:
+            data = json.loads(request.body)
+            academic_year = data.get('academic_year')
+            semester = data.get('semester')
+        except (json.JSONDecodeError, AttributeError):
+            academic_year = None
+            semester = None
+        
+        # Use provided values or fall back to college defaults
+        current_academic_year = academic_year or college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
+        current_semester = semester or college.current_semester or 1
+        
+        # Check if a published timetable already exists for this year/semester
+        existing_published = TimeAppTimetable.objects.filter(
+            college=college,
+            academic_year=current_academic_year,
+            semester=current_semester,
+            status='published'
+        ).first()
+        
+        if existing_published:
+            return JsonResponse({
+                'success': False,
+                'error': f'A published timetable already exists for {current_academic_year} Semester {current_semester}. Cannot create a new draft.'
+            }, status=400)
+        
+        # Get or create draft timetable (update if exists, create if not)
+        timetable_obj, created = TimeAppTimetable.objects.get_or_create(
+            college=college,
+            academic_year=current_academic_year,
+            semester=current_semester,
+            status='draft',
+            defaults={
+                'timetable_data': {},
+                'failed_units': [],
+                'days': [],
+                'time_slots': []
+            }
+        )
         
         # Get time configuration
         time_config, _ = TimeAppTimeConfig.objects.get_or_create(college=college)
@@ -439,6 +478,7 @@ def api_generate_timetable(request):
                         'unit_name': unit.name,
                         'teacher_id': unit.assigned_lecturer.id,
                         'teacher_name': f"{unit.assigned_lecturer.first_name} {unit.assigned_lecturer.last_name}".strip() or unit.assigned_lecturer.username,
+                        'teacher_username': unit.assigned_lecturer.username,
                         'course_id': course.id,
                         'course_name': course.name,
                         'course_code': course.code,
@@ -553,6 +593,7 @@ def api_generate_timetable(request):
                     'unit_code': unit_data['unit_code'],
                     'unit_name': unit_data['unit_name'],
                     'teacher_name': unit_data['teacher_name'],
+                    'teacher_username': unit_data['teacher_username'],
                     'course_code': unit_data['course_code'],
                     'course_name': unit_data['course_name'],
                     'semester': unit_data['semester'],
@@ -587,10 +628,18 @@ def api_generate_timetable(request):
                     'unit_code': unit_data['unit_code'],
                     'unit_name': unit_data['unit_name'],
                     'teacher_name': unit_data['teacher_name'],
+                    'teacher_username': unit_data.get('teacher_username', ''),
                     'course_code': unit_data['course_code'],
                     'course_name': unit_data['course_name'],
                     'reason': reason
                 })
+        
+        # Save timetable to database
+        timetable_obj.timetable_data = timetable_data
+        timetable_obj.failed_units = failed_units
+        timetable_obj.days = days
+        timetable_obj.time_slots = time_slots
+        timetable_obj.save()
         
         return JsonResponse({
             'success': True,
@@ -600,7 +649,167 @@ def api_generate_timetable(request):
             'total_units': len(all_units),
             'assigned_units': len(assigned_units),
             'failed_units': failed_units,
-            'total_courses': len(courses_with_students)
+            'total_courses': len(courses_with_students),
+            'academic_year': current_academic_year,
+            'semester': current_semester,
+            'status': 'draft',
+            'timetable_id': timetable_obj.id
+        })
+    
+    except Exception as e:
+        import traceback
+        return JsonResponse({
+            'success': False,
+            'error': str(e),
+            'traceback': traceback.format_exc()
+        }, status=500)
+
+
+@login_required
+@college_required
+@require_http_methods(["GET"])
+def api_get_timetable(request):
+    """Get timetable by academic year and semester"""
+    try:
+        college = request.user.college
+        academic_year = request.GET.get('academic_year')
+        semester = request.GET.get('semester')
+        
+        if not academic_year or not semester:
+            return JsonResponse({
+                'success': False,
+                'error': 'academic_year and semester are required'
+            }, status=400)
+        
+        try:
+            semester = int(semester)
+        except ValueError:
+            return JsonResponse({
+                'success': False,
+                'error': 'semester must be a valid integer'
+            }, status=400)
+        
+        # Try to get published timetable first, then draft
+        timetable = TimeAppTimetable.objects.filter(
+            college=college,
+            academic_year=academic_year,
+            semester=semester
+        ).order_by('-status').first()  # 'published' comes before 'draft' in descending order
+        
+        if timetable:
+            return JsonResponse({
+                'success': True,
+                'timetable': timetable.timetable_data,
+                'days': timetable.days,
+                'time_slots': timetable.time_slots,
+                'failed_units': timetable.failed_units,
+                'academic_year': timetable.academic_year,
+                'semester': timetable.semester,
+                'status': timetable.status,
+                'timetable_id': timetable.id
+            })
+        else:
+            # Return empty timetable
+            return JsonResponse({
+                'success': True,
+                'timetable': {},
+                'days': [],
+                'time_slots': [],
+                'failed_units': [],
+                'academic_year': academic_year,
+                'semester': semester,
+                'status': None,
+                'timetable_id': None
+            })
+    
+    except Exception as e:
+        import traceback
+        return JsonResponse({
+            'success': False,
+            'error': str(e),
+            'traceback': traceback.format_exc()
+        }, status=500)
+
+
+@login_required
+@college_required
+@require_http_methods(["POST"])
+def api_publish_timetable(request):
+    """Publish a draft timetable"""
+    try:
+        college = request.user.college
+        
+        # Get timetable ID or year/semester from request
+        try:
+            data = json.loads(request.body)
+            timetable_id = data.get('timetable_id')
+            academic_year = data.get('academic_year')
+            semester = data.get('semester')
+        except (json.JSONDecodeError, AttributeError):
+            return JsonResponse({
+                'success': False,
+                'error': 'Invalid request data'
+            }, status=400)
+        
+        # Get timetable
+        if timetable_id:
+            timetable = TimeAppTimetable.objects.filter(
+                id=timetable_id,
+                college=college,
+                status='draft'
+            ).first()
+        elif academic_year and semester:
+            try:
+                semester = int(semester)
+            except ValueError:
+                return JsonResponse({
+                    'success': False,
+                    'error': 'semester must be a valid integer'
+                }, status=400)
+            
+            timetable = TimeAppTimetable.objects.filter(
+                college=college,
+                academic_year=academic_year,
+                semester=semester,
+                status='draft'
+            ).first()
+        else:
+            return JsonResponse({
+                'success': False,
+                'error': 'timetable_id or (academic_year and semester) is required'
+            }, status=400)
+        
+        if not timetable:
+            return JsonResponse({
+                'success': False,
+                'error': 'Draft timetable not found'
+            }, status=404)
+        
+        # Check if a published timetable already exists for this year/semester
+        existing_published = TimeAppTimetable.objects.filter(
+            college=college,
+            academic_year=timetable.academic_year,
+            semester=timetable.semester,
+            status='published'
+        ).exclude(id=timetable.id).first()
+        
+        if existing_published:
+            return JsonResponse({
+                'success': False,
+                'error': f'A published timetable already exists for {timetable.academic_year} Semester {timetable.semester}'
+            }, status=400)
+        
+        # Update status to published
+        timetable.status = 'published'
+        timetable.save()
+        
+        return JsonResponse({
+            'success': True,
+            'message': 'Timetable published successfully',
+            'timetable_id': timetable.id,
+            'academic_year': timetable.academic_year,
+            'semester': timetable.semester,
+            'status': timetable.status
         })
     
     except Exception as e:

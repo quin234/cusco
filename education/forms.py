@@ -216,31 +216,81 @@ class CollegeUnitForm(forms.ModelForm):
     """Form for college unit"""
     class Meta:
         model = CollegeUnit
-        fields = ['global_unit', 'name', 'code', 'semester', 'assigned_lecturer']
+        fields = ['global_unit', 'course', 'name', 'code', 'year', 'semester', 'assigned_lecturer']
         widgets = {
             'global_unit': forms.Select(attrs={'class': 'form-input'}),
+            'course': forms.Select(attrs={'class': 'form-input', 'id': 'id_course'}),
             'name': forms.TextInput(attrs={'class': 'form-input'}),
             'code': forms.TextInput(attrs={'class': 'form-input'}),
-            'semester': forms.Select(attrs={'class': 'form-input'}),
+            'year': forms.Select(attrs={'class': 'form-input', 'id': 'id_year'}),
+            'semester': forms.Select(attrs={'class': 'form-input', 'id': 'id_semester'}),
             'assigned_lecturer': forms.Select(attrs={'class': 'form-input'}),
         }
     
     def __init__(self, *args, **kwargs):
         college = kwargs.pop('college', None)
         super().__init__(*args, **kwargs)
+        self.college = college
+        
+        # Global unit field
         self.fields['global_unit'].required = False
         self.fields['global_unit'].queryset = GlobalUnit.objects.all()
         self.fields['global_unit'].empty_label = '-- Select Global Unit (Optional) --'
-        self.fields['assigned_lecturer'].required = False
-        self.fields['assigned_lecturer'].empty_label = '-- No Lecturer Assigned --'
         
-        # Dynamically set semester choices based on college's semesters_per_year
+        # Course field (optional)
+        self.fields['course'].required = False
+        if college:
+            self.fields['course'].queryset = CollegeCourse.objects.filter(college=college).order_by('name')
+        else:
+            self.fields['course'].queryset = CollegeCourse.objects.none()
+        self.fields['course'].empty_label = '-- No Course (Optional) --'
+        
+        # Year field - default to 1
+        self.fields['year'].initial = 1
+        self.fields['year'].choices = [(i, f'Year {i}') for i in range(1, 6)]
+        
+        # Semester field - default to 1, set choices based on college
+        self.fields['semester'].initial = 1
         if college:
             max_semesters = college.semesters_per_year
             self.fields['semester'].choices = [(i, f'Semester {i}') for i in range(1, max_semesters + 1)]
         else:
             # Default to 2 semesters if college not provided
             self.fields['semester'].choices = [(1, 'Semester 1'), (2, 'Semester 2')]
+        
+        # Lecturer field
+        self.fields['assigned_lecturer'].required = False
+        self.fields['assigned_lecturer'].empty_label = '-- No Lecturer Assigned --'
+        
+        # If editing existing unit, set initial values
+        if self.instance and self.instance.pk:
+            if self.instance.course:
+                # Update year choices based on course duration
+                max_years = self.instance.course.duration_years
+                self.fields['year'].choices = [(i, f'Year {i}') for i in range(1, max_years + 1)]
+    
+    def clean(self):
+        """Validate year and semester based on course if selected"""
+        cleaned_data = super().clean()
+        course = cleaned_data.get('course')
+        year = cleaned_data.get('year', 1)
+        semester = cleaned_data.get('semester', 1)
+        college = self.college
+        
+        if course:
+            # Validate year against course duration
+            if year > course.duration_years:
+                raise forms.ValidationError({
+                    'year': f'Year ({year}) cannot exceed course duration ({course.duration_years} years)'
+                })
+            
+            # Validate semester against college's semesters_per_year
+            if college and semester > college.semesters_per_year:
+                raise forms.ValidationError({
+                    'semester': f'Semester ({semester}) cannot exceed college semesters per year ({college.semesters_per_year})'
+                })
+        
+        return cleaned_data
     
     def clean_code(self):
         """Convert unit code to uppercase"""

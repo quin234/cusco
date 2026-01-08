@@ -6495,6 +6495,23 @@
                         <span class="error-message" id="error-unit-name"></span>
                     </div>
                     <div class="form-group">
+                        <label class="form-label">Course (Optional)</label>
+                        <select id="unit-course" class="form-select" onchange="handleUnitCourseChange()">
+                            <option value="">-- No Course (Optional) --</option>
+                            <!-- Populated via JavaScript -->
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Year <span class="required">*</span></label>
+                        <select id="unit-year" class="form-select" required>
+                            <option value="1">Year 1</option>
+                            <option value="2">Year 2</option>
+                            <option value="3">Year 3</option>
+                            <option value="4">Year 4</option>
+                            <option value="5">Year 5</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
                         <label class="form-label">Semester <span class="required">*</span></label>
                         <select id="unit-semester" class="form-select" required>
                             <option value="">Select Semester</option>
@@ -8420,6 +8437,8 @@
             // Reset form fields
             document.getElementById('unit-code').value = '';
             document.getElementById('unit-name').value = '';
+            document.getElementById('unit-course').value = '';
+            document.getElementById('unit-year').value = '1';
             document.getElementById('unit-semester').value = '1';
             document.getElementById('unit-global-unit-id').value = '';
             document.getElementById('unit-global-unit-search').value = '';
@@ -8427,10 +8446,97 @@
             document.getElementById('unit-lecturer').value = '';
             document.getElementById('unit-global-unit-dropdown').style.display = 'none';
             
-            // Load lecturers
+            // Load courses and lecturers
+            loadCoursesForUnit();
             loadLecturersForUnit();
+            populateUnitSemesterOptions();
             
             openModal('unit-modal');
+        }
+        
+        // Load courses for unit form
+        async function loadCoursesForUnit() {
+            const courseSelect = document.getElementById('unit-course');
+            if (!courseSelect) return;
+            
+            try {
+                const response = await fetch(`/api/${window.COLLEGE_SLUG}/courses/`);
+                const data = await response.json();
+                
+                // Clear existing options except the first one
+                courseSelect.innerHTML = '<option value="">-- No Course (Optional) --</option>';
+                
+                if (data.results && data.results.length > 0) {
+                    data.results.forEach(course => {
+                        const option = document.createElement('option');
+                        option.value = course.id;
+                        option.textContent = course.name;
+                        option.dataset.duration = course.duration || course.duration_years || 5;
+                        courseSelect.appendChild(option);
+                    });
+                }
+            } catch (error) {
+                console.error('Error loading courses for unit form:', error);
+            }
+        }
+        
+        // Populate semester options based on college settings
+        async function populateUnitSemesterOptions() {
+            const semesterSelect = document.getElementById('unit-semester');
+            if (!semesterSelect) return;
+            
+            const maxSemesters = await getSemestersPerYear();
+            
+            // Clear existing options except the first one
+            semesterSelect.innerHTML = '<option value="">Select Semester</option>';
+            
+            for (let i = 1; i <= maxSemesters; i++) {
+                const option = document.createElement('option');
+                option.value = i;
+                option.textContent = `Semester ${i}`;
+                semesterSelect.appendChild(option);
+            }
+        }
+        
+        // Handle course selection change - update year and semester options
+        function handleUnitCourseChange() {
+            const courseSelect = document.getElementById('unit-course');
+            const yearSelect = document.getElementById('unit-year');
+            const semesterSelect = document.getElementById('unit-semester');
+            
+            if (!courseSelect || !yearSelect || !semesterSelect) return;
+            
+            const selectedCourseId = courseSelect.value;
+            
+            if (selectedCourseId) {
+                // Get course duration from selected option
+                const selectedOption = courseSelect.options[courseSelect.selectedIndex];
+                const courseDuration = parseInt(selectedOption.dataset.duration) || 5;
+                
+                // Update year options based on course duration
+                yearSelect.innerHTML = '';
+                for (let i = 1; i <= courseDuration; i++) {
+                    const option = document.createElement('option');
+                    option.value = i;
+                    option.textContent = `Year ${i}`;
+                    yearSelect.appendChild(option);
+                }
+                
+                // Reset to year 1 if current selection is invalid
+                if (parseInt(yearSelect.value) > courseDuration) {
+                    yearSelect.value = '1';
+                }
+            } else {
+                // No course selected - show all years (1-5)
+                yearSelect.innerHTML = '';
+                for (let i = 1; i <= 5; i++) {
+                    const option = document.createElement('option');
+                    option.value = i;
+                    option.textContent = `Year ${i}`;
+                    yearSelect.appendChild(option);
+                }
+                yearSelect.value = '1';
+            }
         }
 
         // Assign units to teachers function
@@ -8757,6 +8863,8 @@
             const formData = {
                 code: document.getElementById('unit-code').value,
                 name: document.getElementById('unit-name').value,
+                course_id: document.getElementById('unit-course').value || null,
+                year: parseInt(document.getElementById('unit-year').value),
                 semester: parseInt(document.getElementById('unit-semester').value),
                 global_unit_id: document.getElementById('unit-global-unit-id').value || null,
                 assigned_lecturer_id: document.getElementById('unit-lecturer').value || null

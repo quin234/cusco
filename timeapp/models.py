@@ -1,4 +1,5 @@
 from django.db import models
+from django.core.validators import MinValueValidator, MaxValueValidator
 from education.models import College
 
 
@@ -39,3 +40,42 @@ class TimeAppClassroom(models.Model):
     
     def __str__(self):
         return f"{self.college.name} - {self.name} ({self.short_name})"
+
+
+class TimeAppTimetable(models.Model):
+    """Stored timetables for Time App"""
+    STATUS_CHOICES = [
+        ('draft', 'Draft'),
+        ('published', 'Published'),
+    ]
+    
+    college = models.ForeignKey(College, on_delete=models.CASCADE, related_name='timeapp_timetables')
+    academic_year = models.CharField(max_length=20, help_text="Academic year (e.g., 2024/2025)")
+    semester = models.IntegerField(validators=[MinValueValidator(1), MaxValueValidator(12)], help_text="Semester number")
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft', help_text="Timetable status")
+    timetable_data = models.JSONField(default=dict, help_text="Generated timetable data (days, time slots, assignments)")
+    failed_units = models.JSONField(default=list, help_text="List of units that failed to be assigned")
+    days = models.JSONField(default=list, help_text="Days used in this timetable")
+    time_slots = models.JSONField(default=list, help_text="Time slots used in this timetable")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'timeapp_timetables'
+        ordering = ['-academic_year', '-semester', '-created_at']
+        # Allow one draft and one published per year/semester
+        constraints = [
+            models.UniqueConstraint(
+                fields=['college', 'academic_year', 'semester', 'status'],
+                name='unique_timetable_per_year_semester_status'
+            )
+        ]
+        indexes = [
+            models.Index(fields=['college', 'academic_year', 'semester']),
+            models.Index(fields=['college', 'status']),
+        ]
+        verbose_name = 'Time App Timetable'
+        verbose_name_plural = 'Time App Timetables'
+    
+    def __str__(self):
+        return f"{self.college.name} - {self.academic_year} Sem {self.semester} ({self.get_status_display()})"

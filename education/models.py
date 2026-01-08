@@ -440,9 +440,11 @@ class CollegeUnit(models.Model):
     """College-specific units"""
     college = models.ForeignKey(College, on_delete=models.CASCADE, related_name='units')
     global_unit = models.ForeignKey(GlobalUnit, on_delete=models.SET_NULL, null=True, blank=True, related_name='college_instances')
+    course = models.ForeignKey(CollegeCourse, on_delete=models.SET_NULL, null=True, blank=True, related_name='direct_units', help_text="Optional course assignment")
     name = models.CharField(max_length=200)
     code = models.CharField(max_length=50)
-    semester = models.IntegerField(validators=[MinValueValidator(1), MaxValueValidator(12)], help_text="Semester (validated against college's semesters_per_year)")
+    year = models.IntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)], default=1, help_text="Year of study (1-5)")
+    semester = models.IntegerField(validators=[MinValueValidator(1), MaxValueValidator(12)], default=1, help_text="Semester (validated against college's semesters_per_year)")
     assigned_lecturer = models.ForeignKey(CustomUser, on_delete=models.SET_NULL, null=True, blank=True, related_name='assigned_units', limit_choices_to={'role': 'lecturer'})
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -455,9 +457,26 @@ class CollegeUnit(models.Model):
             models.Index(fields=['college', 'assigned_lecturer']),  # For lecturer unit queries
             models.Index(fields=['college', 'semester']),  # For semester filtering
             models.Index(fields=['college', 'code']),  # For code searches
+            models.Index(fields=['college', 'course', 'year', 'semester']),  # For course-year-semester queries
         ]
     
+    def clean(self):
+        """Validate year and semester based on course if selected"""
+        from django.core.exceptions import ValidationError
+        
+        if self.course:
+            # Validate year against course duration
+            if self.year > self.course.duration_years:
+                raise ValidationError(f'Year ({self.year}) cannot exceed course duration ({self.course.duration_years} years)')
+            
+            # Validate semester against college's semesters_per_year
+            if self.college and self.semester > self.college.semesters_per_year:
+                raise ValidationError(f'Semester ({self.semester}) cannot exceed college semesters per year ({self.college.semesters_per_year})')
+    
     def save(self, *args, **kwargs):
+        # Run validation
+        self.full_clean()
+        
         # Ensure code and name are uppercase
         if self.code:
             self.code = self.code.upper()

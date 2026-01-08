@@ -1,6 +1,7 @@
 from django.shortcuts import render
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.safestring import mark_safe
 import json
 from education.middleware import college_required
@@ -33,6 +34,17 @@ def dashboard(request):
     # Get classrooms for rows
     classrooms = TimeAppClassroom.objects.filter(college=college).order_by('name')
     
+    # Get current academic year and semester
+    current_academic_year = college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
+    current_semester = college.current_semester or 1
+    
+    # Get available academic year choices
+    academic_year_choices = college.get_academic_year_choices()
+    
+    # Get available semester choices
+    semesters_per_year = college.semesters_per_year or 2
+    semester_choices = [(i, f'Semester {i}') for i in range(1, semesters_per_year + 1)]
+    
     context = {
         'api_courses_url': reverse('time:api_courses'),
         'api_units_url': reverse('time:api_units'),
@@ -40,8 +52,14 @@ def dashboard(request):
         'api_times_url': reverse('time:api_times'),
         'api_classrooms_url': reverse('time:api_classrooms'),
         'api_generate_url': reverse('time:api_generate_timetable'),
+        'api_get_timetable_url': reverse('time:api_get_timetable'),
+        'api_publish_url': reverse('time:api_publish_timetable'),
         'initial_days': mark_safe(json.dumps(days)),
         'initial_time_slots': mark_safe(json.dumps(time_slots)),
         'initial_classrooms': mark_safe(json.dumps([{'id': c.id, 'name': c.name, 'short_name': c.short_name} for c in classrooms])),
+        'current_academic_year': current_academic_year,
+        'current_semester': current_semester,
+        'academic_year_choices': mark_safe(json.dumps(academic_year_choices)),
+        'semester_choices': mark_safe(json.dumps(semester_choices)),
     }
     return render(request, 'timeapp/dashboard.html', context)

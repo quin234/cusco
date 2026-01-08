@@ -315,3 +315,204 @@ Update the timetable generation algorithm to **evenly distribute units across th
 * Any unit without a slot appears clearly in the Failed Units section.
 * Timetable grid remains compact and intact.
 
+
+**Prompt: Timetable UI Improvements**
+
+Make the following updates to the timetable dashboard UI:
+
+1. **Day Column Separation**
+
+   * Increase the thickness of the vertical lines separating each **day column**.
+   * Keep these separators visually stronger than time-slot lines for clarity.
+
+2. **Scrollable Grid with Fixed Headers**
+
+   * If the number of **courses or teachers exceeds available vertical space**, allow the **grid body to scroll vertically**.
+   * Keep the following elements **fixed and always visible**:
+
+     * Days (column headers)
+     * Time labels (rows)
+   * Maintain **consistent row height** while scrolling.
+
+3. **Counts Display**
+
+   * In the **Courses section**, display:
+
+     * Total number of courses currently included in timetable generation.
+   * In the **Units section**, display:
+
+     * Total number of units currently included in timetable generation.
+   * Counts should be compact and aligned with the section header.
+
+4. **General Layout Rules**
+
+   * Preserve the dark theme used across the app.
+   * Keep the dashboard compact and readable.
+   * Do not introduce new pages or dialogs.
+
+**Expected Result**
+
+* Clear visual separation between days.
+* Smooth scrolling for large datasets without losing context.
+* Users can immediately see how many courses and units are involved in the timetable.
+
+
+**Prompt: Update Unit Model and Unit Forms**
+
+Make the following updates to the **Units feature**:
+
+1. **Unit Model**
+
+   * Add a new field **Year** to the Unit model.
+   
+
+2. **Unit Creation & Edit Forms**
+
+   * Update the **create and edit unit forms** to include:
+
+     * Course selection (optional)
+     * Year selection
+     * Semester selection
+   * Allow units to be created **without assigning a course**.
+
+3. **Year and Semester Validation**
+
+   * If a **course is selected**:
+
+     * USE The available **years DEFINED IN THE COURSE YEARS** and semesters** DEFINED IN COLLEGE SETTING IN THE DROPDOWN FOR YEAR AND SEMESTER.
+   * If **no course is selected**:
+
+     * Default **Year = 1**
+     * Default **Semester = 1**
+
+4. **Behavior Rules**
+
+   * Year and semester values must always be valid for the selected course.
+   * Prevent saving a unit with a year or semester outside the course configuration.
+
+**Expected Result**
+
+* Units correctly store both year and semester.
+* Forms remain flexible but validated.
+* Defaults are applied consistently when no course is assigned.
+
+
+**Prompt: Update Timetable Row Headers and Tooltips**
+
+Apply the following updates to the timetable grid display:
+
+1. **Row Headers**
+
+   * In **Lecturer View**, use the **lecturer’s username** as the row header.
+   * In **Course View**, use the **course code only** as the row header (not full name) to save horizontal space.
+   * Ensure row headers remain fixed when the grid scrolls.
+
+2. **Timetable Slot Tooltips**
+
+   * Add hover tooltips to each occupied timetable slot.
+   * Tooltip content must display:
+
+     * Unit name
+     * Course code(s)
+     * Lecturer username
+     * Semester
+   * Keep tooltip compact and readable, matching the dark theme.
+
+3. **Slot Content Rules**
+
+   * Inside the grid cell, display **unit code only**.
+   * No additional text inside the slot.
+
+**Expected Result**
+
+* More horizontal space for unit slots.
+* Clear identification of lecturers and courses via tooltips.
+* Consistent, compact timetable layout.
+
+**Prompt**
+
+> Create a small program called `getyearSem` in the `SmartCampus_p` directory. The program should perform the following tasks:
+>
+> 1. **Iterate through all units** in the `college_units` table (or model).
+> 2. For each unit, check if it exists in the `course_units` table (or model).
+> 3. If a match is found:
+>
+>    * Get the **year** and **semester** assigned to that unit in the course.
+>    * Assign these values to the unit in the `college_units` table.
+> 4. If the same unit exists in **more than one course**, the program should **only take the first occurrence** and skip the rest.
+> 5. Save the changes to the database after processing each unit.
+> 6. The program should be **idempotent** and able to run multiple times without creating duplicates or overwriting existing correct values unnecessarily.
+> 7. Include **logging** or print statements for:
+>
+>    * Units processed
+>    * Units skipped because they already had a year/semester assigned or were duplicates
+> 8. Make the program modular so it can be **run standalone** from the `SmartCampus_p` directory.
+>
+> The goal is to **populate year and semester for all units** based on the first course they are assigned to.
+
+
+### **Prompt / Specification for Frontend**
+
+> Update the Timetable module frontend as follows:
+>
+> 1. **Top Navigation Bar Additions**
+>
+>    * Add a **dropdown** for **Academic Year**.
+>    * Add a **dropdown** for **Semester**.
+>    * Default selections should be **pre-filled automatically** using the **school’s current year and semester** as defined in the settings.
+> 2. **Publish Button**
+>
+>    
+>    * Add a **"Publish" button** that becomes active only after a draft timetable has been generated.
+>    * Both buttons should be visually aligned with the dropdowns.
+> 3. **Timetable Creation Logic (Frontend Only)**
+>
+>    * When **Generate New** is clicked:
+>
+>      * A new draft timetable should be initialized with the **selected year and semester**.
+>      * Drafts should **not overwrite existing timetables** for the same year/semester.
+>    * When **Publish** is clicked:
+>
+>      * The draft timetable is marked as ready for use (visual feedback in frontend, backend logic will be added later).
+> 4. **Previous Timetable Access**
+>
+>    * Changing the **year or semester dropdown** should automatically display the corresponding timetable if it exists (frontend placeholder for now; backend integration will come later).
+> 5. **UI Layout**
+>
+>    * All new elements should be **responsive** and aligned horizontally in the top nav bar.
+>    * Use the same **style/theme** as the current app.
+>    * Provide **visual feedback** for draft vs published timetables (e.g., draft could be greyed, published green).
+> 6. **Future Backend Integration**
+>
+>    * Frontend should be ready to **save year and semester along with timetable** when backend is connected.
+>    * Each timetable must include **year, semester, and draft/published status** in preparation for backend storage.
+
+---
+
+
+### **Prompt**
+
+> Implement the backend for the Timetable module.
+>
+> 1. Each timetable should store:
+>
+>    * Academic year
+>    * Semester
+>    * Draft or Published status
+> 2. When a user clicks **Generate New**:
+>
+>    * Create a new timetable for the selected year and semester.
+>    * Mark it as **Draft**.
+>    * Make sure it does **not overwrite** existing timetables for the same year/semester.
+> 3. When a user clicks **Publish**:
+>
+>    * Update the selected timetable’s status to **Published**.
+> 4. Allow fetching timetables based on **year and semester**.
+>
+>    * If no timetable exists for that selection, return empty or draft.
+> 5. Ensure **each year and semester** can have its own timetable.
+>
+> Keep the implementation simple and functional; the focus is on **creating, updating, and fetching timetables** with year, semester, and status.
+
+---
+

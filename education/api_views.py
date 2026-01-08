@@ -843,9 +843,12 @@ def api_units_list(request, college_slug):
                 'id': unit.id,
                 'code': unit.code,
                 'name': unit.name,
+                'year': unit.year,
+                'semester': unit.semester,
+                'course_id': unit.course.id if unit.course else None,
+                'course_name': unit.course.name if unit.course else None,
                 'department_id': 1,
                 'department_name': 'General',
-                'semester': unit.semester,
                 'lecturer_id': unit.assigned_lecturer.id if unit.assigned_lecturer else None,
                 'lecturer_name': f"{unit.assigned_lecturer.first_name} {unit.assigned_lecturer.last_name}".strip() if unit.assigned_lecturer else None,
                 'global_unit_id': unit.global_unit.id if unit.global_unit else None,
@@ -884,11 +887,37 @@ def api_units_list(request, college_slug):
             data = json.loads(request.body)
         except json.JSONDecodeError:
             return JsonResponse({'error': 'Invalid JSON'}, status=400)
+        
+        # Get course if provided
+        course_id = data.get('course_id') or data.get('course')
+        course = None
+        if course_id:
+            try:
+                course = CollegeCourse.objects.get(pk=course_id, college=college)
+            except CollegeCourse.DoesNotExist:
+                return JsonResponse({'error': 'Course not found'}, status=404)
+        
+        year = data.get('year', 1)
+        semester = data.get('semester', 1)
+        
+        # Validate year and semester if course is provided
+        if course:
+            if year > course.duration_years:
+                return JsonResponse({
+                    'error': f'Year ({year}) cannot exceed course duration ({course.duration_years} years)'
+                }, status=400)
+            if semester > college.semesters_per_year:
+                return JsonResponse({
+                    'error': f'Semester ({semester}) cannot exceed college semesters per year ({college.semesters_per_year})'
+                }, status=400)
+        
         unit = CollegeUnit.objects.create(
             college=college,
             name=data.get('name', '').strip().upper(),
             code=data.get('code', '').strip().upper(),
-            semester=data.get('semester', 1),
+            year=year,
+            semester=semester,
+            course=course,
             global_unit_id=data.get('global_unit_id') if data.get('global_unit_id') else None,
             assigned_lecturer_id=data.get('assigned_lecturer_id') or data.get('lecturer') if (data.get('assigned_lecturer_id') or data.get('lecturer')) else None
         )
@@ -896,10 +925,10 @@ def api_units_list(request, college_slug):
             'id': unit.id,
             'code': unit.code,
             'name': unit.name,
-            'department_id': data.get('department', 1),
-            'course_id': data.get('course'),
-            'year': data.get('year', 1),
+            'year': unit.year,
             'semester': unit.semester,
+            'course_id': unit.course.id if unit.course else None,
+            'course_name': unit.course.name if unit.course else None,
             'lecturer_id': unit.assigned_lecturer.id if unit.assigned_lecturer else None,
             'lecturer_name': f"{unit.assigned_lecturer.first_name} {unit.assigned_lecturer.last_name}".strip() if unit.assigned_lecturer else None,
             'global_unit_id': unit.global_unit.id if unit.global_unit else None,
@@ -927,7 +956,34 @@ def api_units_list(request, college_slug):
             unit.name = data.get('name', '').strip().upper()
         if 'code' in data:
             unit.code = data.get('code', '').strip().upper()
-        unit.semester = data.get('semester', unit.semester)
+        if 'semester' in data:
+            unit.semester = data.get('semester', unit.semester)
+        
+        # Handle year updates
+        if 'year' in data:
+            unit.year = data.get('year', unit.year)
+        
+        # Handle course updates
+        if 'course_id' in data or 'course' in data:
+            course_id = data.get('course_id') or data.get('course')
+            if course_id:
+                try:
+                    unit.course = CollegeCourse.objects.get(pk=course_id, college=college)
+                except CollegeCourse.DoesNotExist:
+                    return JsonResponse({'error': 'Course not found'}, status=404)
+            else:
+                unit.course = None
+        
+        # Validate year and semester against course if course is set
+        if unit.course:
+            if unit.year > unit.course.duration_years:
+                return JsonResponse({
+                    'error': f'Year ({unit.year}) cannot exceed course duration ({unit.course.duration_years} years)'
+                }, status=400)
+            if unit.semester > college.semesters_per_year:
+                return JsonResponse({
+                    'error': f'Semester ({unit.semester}) cannot exceed college semesters per year ({college.semesters_per_year})'
+                }, status=400)
         
         # Handle global_unit_id updates
         if 'global_unit_id' in data:
@@ -943,10 +999,10 @@ def api_units_list(request, college_slug):
             'id': unit.id,
             'code': unit.code,
             'name': unit.name,
-            'department_id': data.get('department', 1),
-            'course_id': data.get('course'),
-            'year': data.get('year', 1),
+            'year': unit.year,
             'semester': unit.semester,
+            'course_id': unit.course.id if unit.course else None,
+            'course_name': unit.course.name if unit.course else None,
             'lecturer_id': unit.assigned_lecturer.id if unit.assigned_lecturer else None,
             'lecturer_name': f"{unit.assigned_lecturer.first_name} {unit.assigned_lecturer.last_name}".strip() if unit.assigned_lecturer else None,
             'global_unit_id': unit.global_unit.id if unit.global_unit else None,
@@ -1052,7 +1108,10 @@ def api_unit_detail(request, college_slug, pk):
             'id': unit.id,
             'code': unit.code,
             'name': unit.name,
+            'year': unit.year,
             'semester': unit.semester,
+            'course_id': unit.course.id if unit.course else None,
+            'course_name': unit.course.name if unit.course else None,
             'lecturer_id': unit.assigned_lecturer.id if unit.assigned_lecturer else None,
             'lecturer_name': f"{unit.assigned_lecturer.first_name} {unit.assigned_lecturer.last_name}".strip() if unit.assigned_lecturer else None,
             'global_unit_id': unit.global_unit.id if unit.global_unit else None,
@@ -1067,18 +1126,46 @@ def api_unit_detail(request, college_slug, pk):
             data = json.loads(request.body)
         except json.JSONDecodeError:
             return JsonResponse({'error': 'Invalid JSON'}, status=400)
+        
         unit.name = data.get('name', unit.name)
         unit.code = data.get('code', unit.code)
         unit.semester = data.get('semester', unit.semester)
+        
+        # Update year field
+        if 'year' in data:
+            unit.year = data.get('year', 1)
+        
+        # Update course field (optional)
+        if 'course_id' in data:
+            course_id = data.get('course_id')
+            if course_id:
+                try:
+                    unit.course = CollegeCourse.objects.get(pk=course_id, college=college)
+                except CollegeCourse.DoesNotExist:
+                    return JsonResponse({'error': 'Course not found'}, status=404)
+            else:
+                unit.course = None
+        
+        # Validate year and semester against course if course is set
+        if unit.course:
+            if unit.year > unit.course.duration_years:
+                return JsonResponse({
+                    'error': f'Year ({unit.year}) cannot exceed course duration ({unit.course.duration_years} years)'
+                }, status=400)
+            if unit.semester > college.semesters_per_year:
+                return JsonResponse({
+                    'error': f'Semester ({unit.semester}) cannot exceed college semesters per year ({college.semesters_per_year})'
+                }, status=400)
+        
         unit.save()
         return JsonResponse({
             'id': unit.id,
             'code': unit.code,
             'name': unit.name,
-            'department_id': data.get('department', 1),
-            'course_id': data.get('course'),
-            'year': data.get('year', 1),
+            'year': unit.year,
             'semester': unit.semester,
+            'course_id': unit.course.id if unit.course else None,
+            'course_name': unit.course.name if unit.course else None,
             'status': data.get('status', 'active')
         })
     

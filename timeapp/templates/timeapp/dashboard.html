@@ -89,6 +89,76 @@
             transform: scale(0.98);
         }
 
+        .generate-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .publish-btn {
+            padding: 8px 20px;
+            background: #10b981;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            color: white;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .publish-btn:hover:not(:disabled) {
+            background: #059669;
+        }
+
+        .publish-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            background: #6b7280;
+        }
+
+        .year-semester-select {
+            padding: 8px 12px;
+            background: var(--bg-card-hover);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 14px;
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: all 0.2s;
+            min-width: 140px;
+        }
+
+        .year-semester-select:hover {
+            background: var(--border-color);
+            border-color: var(--primary-light);
+        }
+
+        .year-semester-select:focus {
+            outline: none;
+            border-color: var(--primary-light);
+        }
+
+        .timetable-status {
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .timetable-status.draft {
+            background: #6b7280;
+            color: white;
+        }
+
+        .timetable-status.published {
+            background: #10b981;
+            color: white;
+        }
+
         .view-dropdown {
             position: relative;
         }
@@ -192,17 +262,17 @@
 
         .timetable-grid-wrapper {
             flex: 1;
-            overflow: hidden;
+            overflow: auto;
             background: var(--bg-card);
             border: 1px solid var(--border-color);
             border-radius: 6px;
             padding: 6px;
             min-height: 0;
+            position: relative;
         }
 
         .timetable-grid {
             width: 100%;
-            height: 100%;
             border-collapse: collapse;
             font-size: 8px;
             table-layout: fixed;
@@ -216,6 +286,18 @@
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+        }
+
+        /* Day column separators - thicker vertical lines */
+        .timetable-grid th:not(:first-child),
+        .timetable-grid td:not(:first-child) {
+            border-left: 2px solid var(--border-color);
+        }
+
+        /* First column of each day group gets extra thick border */
+        .timetable-grid th.day-separator,
+        .timetable-grid td.day-separator {
+            border-left: 3px solid var(--primary-light);
         }
 
         .timetable-grid th {
@@ -232,7 +314,7 @@
         .timetable-grid th:first-child {
             position: sticky;
             left: 0;
-            z-index: 11;
+            z-index: 12;
             background: var(--bg-card-hover);
             width: 80px;
         }
@@ -246,6 +328,17 @@
             font-size: 8px;
             width: 80px;
             color: var(--text-primary);
+            border-right: 2px solid var(--border-color);
+        }
+
+        /* Ensure row labels stay fixed when scrolling */
+        .timetable-grid thead th:first-child {
+            z-index: 13;
+        }
+        
+        /* Ensure row header cells stay on top when scrolling horizontally */
+        .timetable-grid tbody td:first-child {
+            z-index: 8;
         }
 
         .timetable-grid td {
@@ -605,10 +698,31 @@
         </div>
 
         <div class="time-navbar-right">
+            <!-- Academic Year Dropdown -->
+            <select class="year-semester-select" id="academicYearSelect">
+                <!-- Options will be populated via JavaScript -->
+            </select>
+
+            <!-- Semester Dropdown -->
+            <select class="year-semester-select" id="semesterSelect">
+                <!-- Options will be populated via JavaScript -->
+            </select>
+
+            <!-- Timetable Status Indicator -->
+            <div class="timetable-status draft" id="timetableStatus" style="display: none;">
+                Draft
+            </div>
+
             <!-- Generate New Button -->
             <button class="generate-btn" id="generateBtn">
                 <i class="fas fa-plus"></i>
                 <span>GENERATE NEW</span>
+            </button>
+
+            <!-- Publish Button -->
+            <button class="publish-btn" id="publishBtn" disabled>
+                <i class="fas fa-check-circle"></i>
+                <span>PUBLISH</span>
             </button>
         </div>
     </nav>
@@ -658,6 +772,22 @@
         let daysList = JSON.parse('{{ initial_days|escapejs }}');
         let timeSlotsList = JSON.parse('{{ initial_time_slots|escapejs }}');
         let classroomsList = JSON.parse('{{ initial_classrooms|escapejs }}');
+        
+        // Academic Year and Semester Management
+        const currentAcademicYear = '{{ current_academic_year|escapejs }}';
+        const currentSemester = parseInt('{{ current_semester }}');
+        const academicYearChoices = JSON.parse('{{ academic_year_choices|escapejs }}');
+        const semesterChoices = JSON.parse('{{ semester_choices|escapejs }}');
+        
+        // Timetable state management
+        let timetableState = {
+            academicYear: currentAcademicYear,
+            semester: currentSemester,
+            status: null, // 'draft' or 'published'
+            timetableData: null,
+            failedUnits: [],
+            timetableId: null
+        };
 
         // Generate time slots from saved configuration
         function getTimeSlots() {
@@ -805,10 +935,168 @@
         let currentView = 'lecturer';
 
         // Generate New Button
+        // Initialize Academic Year and Semester Dropdowns
+        function initializeYearSemesterDropdowns() {
+            const yearSelect = document.getElementById('academicYearSelect');
+            const semesterSelect = document.getElementById('semesterSelect');
+            
+            // Populate Academic Year dropdown
+            academicYearChoices.forEach(([value, label]) => {
+                const option = document.createElement('option');
+                option.value = value;
+                option.textContent = label;
+                if (value === currentAcademicYear) {
+                    option.selected = true;
+                }
+                yearSelect.appendChild(option);
+            });
+            
+            // Populate Semester dropdown
+            semesterChoices.forEach(([value, label]) => {
+                const option = document.createElement('option');
+                option.value = value;
+                option.textContent = label;
+                if (value === currentSemester) {
+                    option.selected = true;
+                }
+                semesterSelect.appendChild(option);
+            });
+            
+            // Handle year/semester changes
+            yearSelect.addEventListener('change', handleYearSemesterChange);
+            semesterSelect.addEventListener('change', handleYearSemesterChange);
+        }
+        
+        // Handle year/semester dropdown changes
+        async function handleYearSemesterChange() {
+            const yearSelect = document.getElementById('academicYearSelect');
+            const semesterSelect = document.getElementById('semesterSelect');
+            
+            const selectedYear = yearSelect.value;
+            const selectedSemester = parseInt(semesterSelect.value);
+            
+            timetableState.academicYear = selectedYear;
+            timetableState.semester = selectedSemester;
+            
+            // Fetch timetable from backend
+            try {
+                const response = await fetch(`${API_URLS.getTimetable}?academic_year=${encodeURIComponent(selectedYear)}&semester=${selectedSemester}`, {
+                    headers: {
+                        'X-CSRFToken': getCookie('csrftoken')
+                    }
+                });
+                const data = await response.json();
+                
+                if (data.success) {
+                    if (data.timetable && Object.keys(data.timetable).length > 0) {
+                        // Load timetable from backend
+                        loadTimetableFromBackend(data);
+                    } else {
+                        // No timetable exists, clear display
+                        clearTimetable();
+                    }
+                } else {
+                    console.error('Error fetching timetable:', data.error);
+                    clearTimetable();
+                }
+            } catch (error) {
+                console.error('Error fetching timetable:', error);
+                clearTimetable();
+            }
+        }
+        
+        // Load timetable from backend response
+        function loadTimetableFromBackend(data) {
+            timetableState.timetableData = data.timetable || {};
+            timetableState.failedUnits = data.failed_units || [];
+            timetableState.status = data.status || null;
+            timetableState.timetableId = data.timetable_id || null;
+            
+            // Update days and time slots if provided
+            if (data.days && data.days.length > 0) {
+                daysList = data.days;
+            }
+            if (data.time_slots && data.time_slots.length > 0) {
+                timeSlotsList = data.time_slots;
+            }
+            
+            generatedTimetable = data.timetable || null;
+            failedUnitsList = data.failed_units || [];
+            
+            updateTimetableHeaders();
+            updateTimetableGrid();
+            updateFailedUnits();
+            updateTimetableStatus();
+        }
+        
+        // Load existing timetable (kept for backward compatibility, but now uses loadTimetableFromBackend)
+        function loadTimetable(timetableData) {
+            loadTimetableFromBackend({
+                timetable: timetableData.timetable,
+                failed_units: timetableData.failedUnits || [],
+                status: timetableData.status || 'draft',
+                timetable_id: timetableData.timetableId || null,
+                days: timetableData.days,
+                time_slots: timetableData.time_slots
+            });
+        }
+        
+        // Clear timetable display
+        function clearTimetable() {
+            generatedTimetable = null;
+            failedUnitsList = [];
+            timetableState.timetableData = null;
+            timetableState.failedUnits = [];
+            timetableState.status = null;
+            timetableState.timetableId = null;
+            
+            updateTimetableGrid();
+            updateFailedUnits();
+            updateTimetableStatus();
+        }
+        
+        // Update timetable status indicator and buttons
+        function updateTimetableStatus() {
+            const statusIndicator = document.getElementById('timetableStatus');
+            const publishBtn = document.getElementById('publishBtn');
+            
+            if (timetableState.status === 'draft') {
+                statusIndicator.style.display = 'block';
+                statusIndicator.className = 'timetable-status draft';
+                statusIndicator.textContent = 'Draft';
+                publishBtn.disabled = false;
+            } else if (timetableState.status === 'published') {
+                statusIndicator.style.display = 'block';
+                statusIndicator.className = 'timetable-status published';
+                statusIndicator.textContent = 'Published';
+                publishBtn.disabled = true;
+            } else {
+                statusIndicator.style.display = 'none';
+                publishBtn.disabled = true;
+            }
+        }
+        
+        // Initialize dropdowns on page load
+        initializeYearSemesterDropdowns();
+        
+        // Load timetable for current year/semester on page load
+        (async function() {
+            await handleYearSemesterChange();
+        })();
+        
         const generateBtn = document.getElementById('generateBtn');
         generateBtn.addEventListener('click', async () => {
             generateBtn.disabled = true;
             generateBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Generating...</span>';
+            
+            // Get selected year and semester
+            const yearSelect = document.getElementById('academicYearSelect');
+            const semesterSelect = document.getElementById('semesterSelect');
+            const selectedYear = yearSelect.value;
+            const selectedSemester = parseInt(semesterSelect.value);
+            
+            timetableState.academicYear = selectedYear;
+            timetableState.semester = selectedSemester;
             
             try {
                 const response = await fetch(API_URLS.generate, {
@@ -816,24 +1104,27 @@
                     headers: {
                         'Content-Type': 'application/json',
                         'X-CSRFToken': getCookie('csrftoken')
-                    }
+                    },
+                    body: JSON.stringify({
+                        academic_year: selectedYear,
+                        semester: selectedSemester
+                    })
                 });
                 const data = await response.json();
                 
                 if (data.success) {
-                    generatedTimetable = data.timetable;
-                    failedUnitsList = data.failed_units || [];
-                    
-                    // Update days and time slots from response
-                    if (data.days) daysList = data.days;
-                    if (data.time_slots) timeSlotsList = data.time_slots;
-                    
-                    updateTimetableHeaders();
-                    updateTimetableGrid();
-                    updateFailedUnits();
+                    // Load timetable from backend response
+                    loadTimetableFromBackend({
+                        timetable: data.timetable,
+                        failed_units: data.failed_units || [],
+                        status: 'draft',
+                        timetable_id: data.timetable_id,
+                        days: data.days,
+                        time_slots: data.time_slots
+                    });
                     
                     // Show success message
-                    const message = `Timetable generated successfully!\n` +
+                    const message = `Draft timetable generated successfully!\n` +
                         `${data.assigned_units || 0} units assigned\n` +
                         `${data.failed_units?.length || 0} units failed`;
                     alert(message);
@@ -845,6 +1136,54 @@
             } finally {
                 generateBtn.disabled = false;
                 generateBtn.innerHTML = '<i class="fas fa-plus"></i> <span>GENERATE NEW</span>';
+            }
+        });
+        
+        // Publish Button Handler
+        const publishBtn = document.getElementById('publishBtn');
+        publishBtn.addEventListener('click', async () => {
+            if (!timetableState.timetableData || timetableState.status !== 'draft') {
+                return;
+            }
+            
+            // Confirm publish action
+            if (!confirm('Are you sure you want to publish this timetable? Published timetables cannot be edited.')) {
+                return;
+            }
+            
+            // Disable button and show loading
+            publishBtn.disabled = true;
+            const originalContent = publishBtn.innerHTML;
+            publishBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Publishing...</span>';
+            
+            try {
+                const response = await fetch(API_URLS.publish, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({
+                        timetable_id: timetableState.timetableId,
+                        academic_year: timetableState.academicYear,
+                        semester: timetableState.semester
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    timetableState.status = 'published';
+                    updateTimetableStatus();
+                    alert('Timetable published successfully!');
+                } else {
+                    alert(`Error: ${data.error || 'Failed to publish timetable'}`);
+                }
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            } finally {
+                publishBtn.disabled = false;
+                publishBtn.innerHTML = originalContent;
             }
         });
 
@@ -911,10 +1250,14 @@
             emptyCell2.textContent = '';
             headerRow2.appendChild(emptyCell2);
             
-            currentDays.forEach(() => {
-                currentTimeSlots.forEach(time => {
+            currentDays.forEach((day, dayIndex) => {
+                currentTimeSlots.forEach((time, timeIndex) => {
                     const th = document.createElement('th');
                     th.className = 'time-slot-header';
+                    // Add day-separator class to first time slot of each day
+                    if (timeIndex === 0) {
+                        th.classList.add('day-separator');
+                    }
                     th.textContent = time;
                     headerRow2.appendChild(th);
                 });
@@ -936,61 +1279,97 @@
             if (generatedTimetable) {
                 // Determine rows based on view
                 let rows = [];
+                let rowDataMap = {}; // Map row identifier to display data
+                
                 if (currentView === 'general' && classroomsList.length > 0) {
                     rows = classroomsList.map(c => c.name);
+                    classroomsList.forEach(c => {
+                        rowDataMap[c.name] = { display: c.name };
+                    });
                 } else if (currentView === 'lecturer') {
-                    // Get unique lecturers from generated timetable
-                    const lecturers = new Set();
+                    // Get unique lecturers from generated timetable - use username for display
+                    const lecturerMap = new Map(); // Map username to full name
                     Object.values(generatedTimetable).forEach(dayData => {
                         Object.values(dayData).forEach(slotData => {
                             slotData.forEach(entry => {
-                                if (entry.teacher_name) lecturers.add(entry.teacher_name);
+                                if (entry.teacher_username) {
+                                    lecturerMap.set(entry.teacher_username, {
+                                        username: entry.teacher_username,
+                                        name: entry.teacher_name
+                                    });
+                                }
                             });
                         });
                     });
-                    rows = Array.from(lecturers).sort();
+                    rows = Array.from(lecturerMap.keys()).sort();
+                    lecturerMap.forEach((data, username) => {
+                        rowDataMap[username] = data;
+                    });
                 } else if (currentView === 'courses') {
-                    // Get unique courses from generated timetable
-                    const courses = new Set();
+                    // Get unique courses from generated timetable - use course code for display
+                    const courseMap = new Map(); // Map course code to course name
                     Object.values(generatedTimetable).forEach(dayData => {
                         Object.values(dayData).forEach(slotData => {
                             slotData.forEach(entry => {
-                                if (entry.course_name) courses.add(entry.course_name);
+                                if (entry.course_code) {
+                                    courseMap.set(entry.course_code, {
+                                        code: entry.course_code,
+                                        name: entry.course_name
+                                    });
+                                }
+                                // Also check shared courses
+                                if (entry.courses) {
+                                    entry.courses.forEach(c => {
+                                        if (c.course_code) {
+                                            courseMap.set(c.course_code, {
+                                                code: c.course_code,
+                                                name: c.course_name
+                                            });
+                                        }
+                                    });
+                                }
                             });
                         });
                     });
-                    rows = Array.from(courses).sort();
+                    rows = Array.from(courseMap.keys()).sort();
+                    courseMap.forEach((data, code) => {
+                        rowDataMap[code] = data;
+                    });
                 }
                 
                 rows.forEach(row => {
                     const tr = document.createElement('tr');
                     
-                    // Row header
+                    // Row header - use appropriate display value
                     const rowHeader = document.createElement('td');
-                    rowHeader.textContent = row;
+                    rowHeader.textContent = row; // Already set to username or course code
                     tr.appendChild(rowHeader);
                     
                     // Day cells with time slots
-                    currentDays.forEach(day => {
-                        currentTimeSlots.forEach(time => {
+                    currentDays.forEach((day, dayIndex) => {
+                        currentTimeSlots.forEach((time, timeIndex) => {
                             const td = document.createElement('td');
                             td.className = 'timetable-cell';
+                            // Add day-separator class to first time slot of each day
+                            if (timeIndex === 0) {
+                                td.classList.add('day-separator');
+                            }
                             
                             // Find matching entries in generated timetable
                             const slotEntries = generatedTimetable[day]?.[time] || [];
                             const matchingEntries = slotEntries.filter(entry => {
                                 if (currentView === 'lecturer') {
-                                    return entry.teacher_name === row;
+                                    return entry.teacher_username === row;
                                 } else if (currentView === 'courses') {
-                                    return entry.course_name === row || 
-                                           entry.courses.some(c => c.course_name === row);
+                                    return entry.course_code === row || 
+                                           (entry.courses && entry.courses.some(c => c.course_code === row));
                                 } else if (currentView === 'general') {
                                     return entry.classroom_name === row;
                                 }
                                 return false;
                             });
                             
-                            // Display unit codes (no duplicates for same course)
+                            // Display unit codes only (no duplicates for same course)
                             const unitCodes = [];
                             const seenUnits = new Set();
                             matchingEntries.forEach(entry => {
@@ -1004,18 +1383,41 @@
                             if (unitCodes.length > 0) {
                                 td.textContent = unitCodes.join(', ');
                                 
-                                // Add tooltip
+                                // Add tooltip with required information
                                 const tooltip = document.createElement('div');
                                 tooltip.className = 'cell-tooltip';
+                                
+                                // Group entries by unit to show all course codes
+                                const unitGroups = {};
                                 matchingEntries.forEach(entry => {
+                                    if (!unitGroups[entry.unit_code]) {
+                                        unitGroups[entry.unit_code] = {
+                                            unit_name: entry.unit_name,
+                                            unit_code: entry.unit_code,
+                                            teacher_username: entry.teacher_username || entry.teacher_name,
+                                            semester: entry.semester,
+                                            course_codes: new Set()
+                                        };
+                                    }
+                                    unitGroups[entry.unit_code].course_codes.add(entry.course_code);
+                                    // Also add shared courses
+                                    if (entry.courses) {
+                                        entry.courses.forEach(c => {
+                                            unitGroups[entry.unit_code].course_codes.add(c.course_code);
+                                        });
+                                    }
+                                });
+                                
+                                // Create tooltip items for each unit
+                                Object.values(unitGroups).forEach(unitInfo => {
                                     const tooltipItem = document.createElement('div');
                                     tooltipItem.className = 'tooltip-item';
+                                    const courseCodesList = Array.from(unitInfo.course_codes).join(', ');
                                     tooltipItem.innerHTML = `
-                                        <div><span class="tooltip-label">Unit:</span> ${entry.unit_code} - ${entry.unit_name}</div>
-                                        <div><span class="tooltip-label">Teacher:</span> ${entry.teacher_name}</div>
-                                        <div><span class="tooltip-label">Course:</span> ${entry.course_code}</div>
-                                        <div><span class="tooltip-label">Semester:</span> ${entry.semester}</div>
-                                        ${entry.classroom_name ? `<div><span class="tooltip-label">Classroom:</span> ${entry.classroom_name}</div>` : ''}
+                                        <div><span class="tooltip-label">Unit:</span> ${unitInfo.unit_name}</div>
+                                        <div><span class="tooltip-label">Course:</span> ${courseCodesList}</div>
+                                        <div><span class="tooltip-label">Lecturer:</span> ${unitInfo.teacher_username}</div>
+                                        <div><span class="tooltip-label">Semester:</span> ${unitInfo.semester}</div>
                                     `;
                                     tooltip.appendChild(tooltipItem);
                                 });
@@ -1041,26 +1443,30 @@
                 }
                 
                 rows.forEach(row => {
-                    const tr = document.createElement('tr');
-                    
-                    // Row header
+                const tr = document.createElement('tr');
+                
+                // Row header
                     const rowHeader = document.createElement('td');
                     rowHeader.textContent = row;
                     tr.appendChild(rowHeader);
                     
                     // Day cells with time slots
-                    currentDays.forEach(day => {
-                        currentTimeSlots.forEach(time => {
-                            const td = document.createElement('td');
+                    currentDays.forEach((day, dayIndex) => {
+                        currentTimeSlots.forEach((time, timeIndex) => {
+                    const td = document.createElement('td');
                             const cellData = data.cells[row]?.[day]?.[time] || '';
-                            td.textContent = cellData;
-                            td.className = 'timetable-cell';
-                            tr.appendChild(td);
+                    td.textContent = cellData;
+                    td.className = 'timetable-cell';
+                            // Add day-separator class to first time slot of each day
+                            if (timeIndex === 0) {
+                                td.classList.add('day-separator');
+                            }
+                    tr.appendChild(td);
                         });
-                    });
-                    
-                    tbody.appendChild(tr);
                 });
+                
+                tbody.appendChild(tr);
+            });
             }
         }
 
@@ -1141,7 +1547,9 @@
             teachers: '{{ api_teachers_url }}',
             times: '{{ api_times_url }}',
             classrooms: '{{ api_classrooms_url }}',
-            generate: '{{ api_generate_url }}'
+            generate: '{{ api_generate_url }}',
+            getTimetable: '{{ api_get_timetable_url }}',
+            publish: '{{ api_publish_url }}'
         };
 
         // Store generated timetable data
@@ -1153,7 +1561,10 @@
                 const response = await fetch(API_URLS.courses);
                 const data = await response.json();
                 if (data.success) {
-                    let content = '';
+                    const totalCount = data.courses.length;
+                    let content = `<div class="dialog-item" style="background: var(--primary-color); color: white; margin-bottom: 12px;">
+                        <div class="dialog-item-title" style="color: white;">Total Courses: ${totalCount}</div>
+                    </div>`;
                     data.courses.forEach(course => {
                         const yearBreakdown = Object.entries(course.year_breakdown)
                             .map(([year, count]) => `Year ${year}: ${count}`)
@@ -1192,7 +1603,10 @@
                 const response = await fetch(API_URLS.units);
                 const data = await response.json();
                 if (data.success) {
-                    let content = '';
+                    const totalCount = data.units.length;
+                    let content = `<div class="dialog-item" style="background: var(--primary-color); color: white; margin-bottom: 12px;">
+                        <div class="dialog-item-title" style="color: white;">Total Units: ${totalCount}</div>
+                    </div>`;
                     data.units.forEach(unit => {
                         content += `
                             <div class="dialog-item">
