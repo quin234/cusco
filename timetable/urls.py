@@ -41,6 +41,7 @@ urlpatterns = [
     path('api/entry/<int:entry_id>/edit/', views.edit_timetable_entry, name='edit_timetable_entry'),
     path('api/run/<int:run_id>/toggle-edit/', views.toggle_edit_mode, name='toggle_edit_mode'),
     path('api/run/<int:run_id>/grid-data/', views.get_grid_data, name='get_grid_data'),
+    path('api/run/<int:run_id>/table-data/', views.get_table_data, name='get_table_data'),
     path('api/grid-init/', views.api_grid_init, name='api_grid_init'),
 ]
 

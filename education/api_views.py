@@ -1091,8 +1091,12 @@ def api_unit_detail(request, college_slug, pk):
 @csrf_exempt
 @require_http_methods(["POST"])
 def api_assign_units_to_teachers(request, college_slug):
-    """API endpoint for automatically assigning all units to teachers using round-robin distribution"""
+    """
+    API endpoint for automatically assigning all units to teachers using round-robin distribution.
+    Groups units by course and semester to ensure students in the same course-semester have the same timetable.
+    """
     from django.db import transaction
+    from django.db.models import Count
     
     college = get_college_from_slug(college_slug)
     if not college:
@@ -1110,9 +1114,6 @@ def api_assign_units_to_teachers(request, college_slug):
     
     try:
         with transaction.atomic():
-            # Get all units for this college
-            units = CollegeUnit.objects.filter(college=college).order_by('id')
-            
             # Get all active lecturers for this college
             lecturers = CustomUser.objects.filter(
                 college=college,
@@ -1126,39 +1127,112 @@ def api_assign_units_to_teachers(request, college_slug):
                     'success': False,
                     'error': 'No teachers available for assignment',
                     'units_assigned': 0,
-                    'teachers_count': 0
+                    'teachers_count': 0,
+                    'assignments': []
                 }, status=400)
             
+            lecturers_list = list(lecturers)
+            
+            # Get all course-unit mappings for this college to group by course and semester
+            course_unit_mappings = CollegeCourseUnit.objects.filter(
+                college=college
+            ).select_related('course', 'unit').order_by('course', 'semester', 'unit')
+            
             # Edge case: No units
-            if not units.exists():
+            if not course_unit_mappings.exists():
                 return JsonResponse({
                     'success': False,
                     'error': 'No units to assign',
                     'units_assigned': 0,
-                    'teachers_count': lecturers.count()
+                    'teachers_count': len(lecturers_list),
+                    'assignments': []
                 }, status=400)
             
-            # Convert to lists for round-robin
-            units_list = list(units)
-            lecturers_list = list(lecturers)
+            # Group units by course and semester
+            course_semester_groups = {}
+            for mapping in course_unit_mappings:
+                key = (mapping.course.id, mapping.semester)
+                if key not in course_semester_groups:
+                    course_semester_groups[key] = {
+                        'course': mapping.course,
+                        'semester': mapping.semester,
+                        'units': []
+                    }
+                course_semester_groups[key]['units'].append(mapping.unit)
             
-            # Round-robin assignment
-            assigned_count = 0
-            for index, unit in enumerate(units_list):
-                # Assign to lecturer using modulo for round-robin
-                lecturer = lecturers_list[index % len(lecturers_list)]
-                unit.assigned_lecturer = lecturer
-                unit.save()
-                assigned_count += 1
+            # Count students per course-semester
+            # Students are in a course-semester if they're in the course and their current_semester matches
+            for key, group in course_semester_groups.items():
+                course = group['course']
+                semester = group['semester']
+                
+                # Count active students in this course-semester
+                student_count = Student.objects.filter(
+                    college=college,
+                    course=course,
+                    status='active',
+                    current_semester=semester
+                ).count()
+                
+                group['student_count'] = student_count
+            
+            # Assign units per course-semester group using round-robin
+            # Track assigned units to prevent duplicates (a unit can be in multiple course-semester groups)
+            assigned_units = set()
+            assignments = []
+            total_assigned = 0
+            global_unit_index = 0  # Global index for consistent round-robin across all groups
+            
+            for key, group in course_semester_groups.items():
+                course = group['course']
+                semester = group['semester']
+                units = group['units']
+                student_count = group['student_count']
+                
+                # Round-robin assignment for this course-semester group
+                # Only assign units that haven't been assigned yet
+                units_assigned = 0
+                for unit in units:
+                    # Skip if already assigned
+                    if unit.id in assigned_units:
+                        continue
+                    
+                    # Assign to lecturer using modulo for round-robin (global index ensures consistency)
+                    lecturer = lecturers_list[global_unit_index % len(lecturers_list)]
+                    unit.assigned_lecturer = lecturer
+                    unit.save()
+                    assigned_units.add(unit.id)
+                    units_assigned += 1
+                    total_assigned += 1
+                    global_unit_index += 1
+                
+                # Store assignment summary
+                assignments.append({
+                    'course_name': course.name,
+                    'course_code': course.code,
+                    'semester': semester,
+                    'units_assigned': units_assigned,
+                    'student_count': student_count
+                })
+            
+            # Build response messages
+            messages = [
+                f"{a['units_assigned']} units scheduled for {a['student_count']} students in {a['course_name']}, Semester {a['semester']}"
+                for a in assignments
+            ]
             
             return JsonResponse({
                 'success': True,
-                'units_assigned': assigned_count,
+                'units_assigned': total_assigned,
                 'teachers_count': len(lecturers_list),
-                'message': f'{assigned_count} units assigned to {len(lecturers_list)} teachers'
+                'assignments': assignments,
+                'messages': messages,
+                'message': '; '.join(messages) if messages else f'{total_assigned} units assigned'
             })
     
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         return JsonResponse({
             'success': False,
             'error': f'Failed to assign units: {str(e)}'
@@ -4703,268 +4777,393 @@ def api_student_exam_registrations(request, college_slug):
 # Timetable API Endpoints
 # ============================================
 
-@login_required
 @csrf_exempt
 @require_http_methods(["GET", "POST"])
 def api_timetables_list(request, college_slug):
-    """API endpoint for timetables list and create - ENFORCES COLLEGE ISOLATION"""
-    college = get_college_from_slug(college_slug)
-    if not college:
-        return JsonResponse({'error': 'College not found'}, status=404)
+    """API endpoint for timetables list and create - ENFORCES COLLEGE ISOLATION - ALWAYS RETURNS JSON"""
+    import logging
+    logger = logging.getLogger(__name__)
     
-    # Verify user has access to this college
-    verify_user_college_access(request, college)
-    
-    # Only college admins can manage timetables
-    if request.method == 'POST' and not request.user.is_college_admin():
-        return JsonResponse({'error': 'Only college administrators can upload timetables'}, status=403)
-    
-    if request.method == 'GET':
-        # Get filters
-        course_id = request.GET.get('course_id', '')
-        timetable_type = request.GET.get('timetable_type', '')
-        academic_year = request.GET.get('academic_year', '')
-        semester = request.GET.get('semester', '')
-        page = int(request.GET.get('page', 1))
-        page_size = min(int(request.GET.get('page_size', 10)), 50)
+    try:
+        # Check authentication - return JSON 401 instead of HTML redirect
+        if not request.user.is_authenticated:
+            return JsonResponse({'error': 'Authentication required'}, status=401)
         
-        # Build query
-        timetables = CollegeTimetable.objects.filter(college=college, is_active=True)
+        college = get_college_from_slug(college_slug)
+        if not college:
+            return JsonResponse({'error': 'College not found'}, status=404)
         
-        if course_id:
-            timetables = timetables.filter(course_id=int(course_id))
-        elif timetable_type == 'general':
-            timetables = timetables.filter(course__isnull=True)
-        elif timetable_type == 'course_specific':
-            timetables = timetables.filter(course__isnull=False)
+        # Verify user has access to this college - catch PermissionDenied
+        try:
+            verify_user_college_access(request, college)
+        except PermissionDenied as e:
+            return JsonResponse({'error': str(e)}, status=403)
         
-        if academic_year:
-            timetables = timetables.filter(academic_year=academic_year)
-        if semester:
-            timetables = timetables.filter(semester=int(semester))
+        # Only college admins can manage timetables
+        if request.method == 'POST' and not request.user.is_college_admin():
+            return JsonResponse({'error': 'Only college administrators can upload timetables'}, status=403)
         
-        timetables = timetables.select_related('course', 'uploaded_by').order_by('-uploaded_at')
-        
-        # Format data
-        timetables_list = []
-        for tt in timetables:
-            timetables_list.append({
-                'id': tt.id,
-                'course_id': tt.course.id if tt.course else None,
-                'course_name': tt.course.name if tt.course else None,
-                'timetable_type': tt.get_timetable_type(),
-                'image_url': tt.image.url if tt.image else None,
-                'uploaded_by': tt.uploaded_by.get_full_name() if tt.uploaded_by else 'Unknown',
-                'uploaded_by_id': tt.uploaded_by.id if tt.uploaded_by else None,
-                'uploaded_at': tt.uploaded_at.strftime('%Y-%m-%d %H:%M:%S') if tt.uploaded_at else None,
-                'academic_year': tt.academic_year,
-                'semester': tt.semester,
-                'description': tt.description,
-                'is_active': tt.is_active
-            })
-        
-        # Paginate
-        paginator = Paginator(timetables_list, page_size)
-        page_obj = paginator.get_page(page)
-        
-        return JsonResponse({
-            'count': paginator.count,
-            'results': list(page_obj),
-            'next': page_obj.next_page_number() if page_obj.has_next() else None,
-            'previous': page_obj.previous_page_number() if page_obj.has_previous() else None,
-            'page': page_obj.number,
-            'total_pages': paginator.num_pages
-        })
-    
-    elif request.method == 'POST':
-        # Create new timetable
-        if 'image' not in request.FILES:
-            return JsonResponse({'error': 'Image file is required'}, status=400)
-        
-        image_file = request.FILES['image']
-        
-        # Validate file type
-        allowed_types = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp']
-        if image_file.content_type not in allowed_types:
-            return JsonResponse({'error': 'Invalid file type. Please upload JPG, PNG, GIF, or WebP image'}, status=400)
-        
-        # Validate file size (max 10MB)
-        if image_file.size > 10 * 1024 * 1024:
-            return JsonResponse({'error': 'File size exceeds 10MB limit'}, status=400)
-        
-        # Get optional fields
-        course_id = request.POST.get('course_id', '').strip()
-        academic_year = request.POST.get('academic_year', '').strip() or None
-        semester = request.POST.get('semester', '').strip() or None
-        description = request.POST.get('description', '').strip()
-        
-        course = None
-        if course_id:
+        if request.method == 'GET':
             try:
-                course = CollegeCourse.objects.get(pk=int(course_id), college=college)
-            except (CollegeCourse.DoesNotExist, ValueError):
-                return JsonResponse({'error': 'Invalid course ID'}, status=400)
+                # Get filters with safe defaults
+                course_id = request.GET.get('course_id', '').strip()
+                timetable_type = request.GET.get('timetable_type', '').strip()
+                academic_year = request.GET.get('academic_year', '').strip()
+                semester = request.GET.get('semester', '').strip()
+                
+                try:
+                    page = int(request.GET.get('page', 1))
+                    if page < 1:
+                        page = 1
+                except (ValueError, TypeError):
+                    page = 1
+                
+                try:
+                    page_size = min(int(request.GET.get('page_size', 10)), 50)
+                    if page_size < 1:
+                        page_size = 10
+                except (ValueError, TypeError):
+                    page_size = 10
+                
+                # Build query
+                timetables = CollegeTimetable.objects.filter(college=college, is_active=True)
+                
+                if course_id:
+                    try:
+                        timetables = timetables.filter(course_id=int(course_id))
+                    except (ValueError, TypeError):
+                        pass  # Invalid course_id, ignore filter
+                elif timetable_type == 'general':
+                    timetables = timetables.filter(course__isnull=True)
+                elif timetable_type == 'course_specific':
+                    timetables = timetables.filter(course__isnull=False)
+                
+                if academic_year:
+                    timetables = timetables.filter(academic_year=academic_year)
+                if semester:
+                    try:
+                        timetables = timetables.filter(semester=int(semester))
+                    except (ValueError, TypeError):
+                        pass  # Invalid semester, ignore filter
+                
+                timetables = timetables.select_related('course', 'uploaded_by').order_by('-uploaded_at')
+                
+                # Format data with safe image URL access
+                timetables_list = []
+                for tt in timetables:
+                    # Safely get image URL
+                    image_url = None
+                    if tt.image:
+                        try:
+                            image_url = tt.image.url
+                        except (ValueError, AttributeError):
+                            image_url = None
+                    
+                    # Safely get uploaded_at
+                    uploaded_at = None
+                    if tt.uploaded_at:
+                        try:
+                            uploaded_at = tt.uploaded_at.strftime('%Y-%m-%d %H:%M:%S')
+                        except (AttributeError, ValueError):
+                            uploaded_at = None
+                    
+                    timetables_list.append({
+                        'id': tt.id,
+                        'course_id': tt.course.id if tt.course else None,
+                        'course_name': str(tt.course.name) if tt.course and tt.course.name else None,
+                        'timetable_type': str(tt.get_timetable_type()) if hasattr(tt, 'get_timetable_type') else None,
+                        'image_url': image_url,
+                        'uploaded_by': str(tt.uploaded_by.get_full_name()) if tt.uploaded_by and hasattr(tt.uploaded_by, 'get_full_name') else (str(tt.uploaded_by) if tt.uploaded_by else 'Unknown'),
+                        'uploaded_by_id': tt.uploaded_by.id if tt.uploaded_by else None,
+                        'uploaded_at': uploaded_at,
+                        'academic_year': str(tt.academic_year) if tt.academic_year else None,
+                        'semester': tt.semester if tt.semester is not None else None,
+                        'description': str(tt.description) if tt.description else None,
+                        'is_active': bool(tt.is_active)
+                    })
+                
+                # Paginate
+                paginator = Paginator(timetables_list, page_size)
+                page_obj = paginator.get_page(page)
+                
+                return JsonResponse({
+                    'count': paginator.count,
+                    'results': list(page_obj),
+                    'next': page_obj.next_page_number() if page_obj.has_next() else None,
+                    'previous': page_obj.previous_page_number() if page_obj.has_previous() else None,
+                    'page': page_obj.number,
+                    'total_pages': paginator.num_pages
+                })
+            except Exception as e:
+                logger.error(f"Error in GET api_timetables_list: {str(e)}", exc_info=True)
+                return JsonResponse({'error': 'An error occurred while fetching timetables'}, status=500)
         
-        if semester:
+        elif request.method == 'POST':
             try:
-                semester = int(semester)
-                max_semester = college.get_max_semester()
-                if semester < 1 or semester > max_semester:
-                    return JsonResponse({'error': f'Semester must be between 1 and {max_semester}'}, status=400)
-            except ValueError:
-                return JsonResponse({'error': 'Invalid semester value'}, status=400)
-        
-        # Check for duplicate
-        duplicate = CollegeTimetable.objects.filter(
-            college=college,
-            course=course,
-            academic_year=academic_year,
-            semester=semester,
-            is_active=True
-        ).first()
-        
-        if duplicate:
-            # Update existing instead of creating new
-            duplicate.image = image_file
-            duplicate.uploaded_by = request.user
-            duplicate.description = description
-            duplicate.save()
-            timetable = duplicate
-        else:
-            # Create new
-            timetable = CollegeTimetable.objects.create(
-                college=college,
-                course=course,
-                image=image_file,
-                uploaded_by=request.user,
-                academic_year=academic_year,
-                semester=semester,
-                description=description
-            )
-        
-        return JsonResponse({
-            'id': timetable.id,
-            'course_id': timetable.course.id if timetable.course else None,
-            'course_name': timetable.course.name if timetable.course else None,
-            'timetable_type': timetable.get_timetable_type(),
-            'image_url': timetable.image.url if timetable.image else None,
-            'uploaded_by': timetable.uploaded_by.get_full_name() if timetable.uploaded_by else 'Unknown',
-            'uploaded_at': timetable.uploaded_at.strftime('%Y-%m-%d %H:%M:%S') if timetable.uploaded_at else None,
-            'academic_year': timetable.academic_year,
-            'semester': timetable.semester,
-            'description': timetable.description,
-            'message': 'Timetable uploaded successfully'
-        }, status=201)
+                # Create new timetable - ensure multipart/form-data is handled
+                if 'image' not in request.FILES:
+                    return JsonResponse({'error': 'Image file is required'}, status=400)
+                
+                image_file = request.FILES['image']
+                
+                # Validate file type
+                allowed_types = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp']
+                if image_file.content_type not in allowed_types:
+                    return JsonResponse({'error': 'Invalid file type. Please upload JPG, PNG, GIF, or WebP image'}, status=400)
+                
+                # Validate file size (max 10MB)
+                if image_file.size > 10 * 1024 * 1024:
+                    return JsonResponse({'error': 'File size exceeds 10MB limit'}, status=400)
+                
+                # Get optional fields from POST (multipart/form-data)
+                course_id = request.POST.get('course_id', '').strip()
+                academic_year = request.POST.get('academic_year', '').strip() or None
+                semester = request.POST.get('semester', '').strip() or None
+                description = request.POST.get('description', '').strip() or None
+                
+                course = None
+                if course_id:
+                    try:
+                        course = CollegeCourse.objects.get(pk=int(course_id), college=college)
+                    except (CollegeCourse.DoesNotExist, ValueError, TypeError):
+                        return JsonResponse({'error': 'Invalid course ID'}, status=400)
+                
+                if semester:
+                    try:
+                        semester = int(semester)
+                        max_semester = college.get_max_semester()
+                        if semester < 1 or semester > max_semester:
+                            return JsonResponse({'error': f'Semester must be between 1 and {max_semester}'}, status=400)
+                    except (ValueError, TypeError, AttributeError):
+                        return JsonResponse({'error': 'Invalid semester value'}, status=400)
+                
+                # Check for duplicate
+                duplicate = CollegeTimetable.objects.filter(
+                    college=college,
+                    course=course,
+                    academic_year=academic_year,
+                    semester=semester,
+                    is_active=True
+                ).first()
+                
+                if duplicate:
+                    # Update existing instead of creating new
+                    duplicate.image = image_file
+                    duplicate.uploaded_by = request.user
+                    duplicate.description = description
+                    duplicate.save()
+                    timetable = duplicate
+                else:
+                    # Create new
+                    timetable = CollegeTimetable.objects.create(
+                        college=college,
+                        course=course,
+                        image=image_file,
+                        uploaded_by=request.user,
+                        academic_year=academic_year,
+                        semester=semester,
+                        description=description
+                    )
+                
+                # Safely get image URL
+                image_url = None
+                if timetable.image:
+                    try:
+                        image_url = timetable.image.url
+                    except (ValueError, AttributeError):
+                        image_url = None
+                
+                # Safely get uploaded_at
+                uploaded_at = None
+                if timetable.uploaded_at:
+                    try:
+                        uploaded_at = timetable.uploaded_at.strftime('%Y-%m-%d %H:%M:%S')
+                    except (AttributeError, ValueError):
+                        uploaded_at = None
+                
+                return JsonResponse({
+                    'id': timetable.id,
+                    'course_id': timetable.course.id if timetable.course else None,
+                    'course_name': str(timetable.course.name) if timetable.course and timetable.course.name else None,
+                    'timetable_type': str(timetable.get_timetable_type()) if hasattr(timetable, 'get_timetable_type') else None,
+                    'image_url': image_url,
+                    'uploaded_by': str(timetable.uploaded_by.get_full_name()) if timetable.uploaded_by and hasattr(timetable.uploaded_by, 'get_full_name') else (str(timetable.uploaded_by) if timetable.uploaded_by else 'Unknown'),
+                    'uploaded_at': uploaded_at,
+                    'academic_year': str(timetable.academic_year) if timetable.academic_year else None,
+                    'semester': timetable.semester if timetable.semester is not None else None,
+                    'description': str(timetable.description) if timetable.description else None,
+                    'message': 'Timetable uploaded successfully'
+                }, status=201)
+            except Exception as e:
+                logger.error(f"Error in POST api_timetables_list: {str(e)}", exc_info=True)
+                return JsonResponse({'error': f'An error occurred while uploading timetable: {str(e)}'}, status=500)
+    
+    except Exception as e:
+        logger.error(f"Unexpected error in api_timetables_list: {str(e)}", exc_info=True)
+        return JsonResponse({'error': 'An unexpected error occurred'}, status=500)
 
 
-@login_required
 @csrf_exempt
 @require_http_methods(["GET", "PUT", "DELETE"])
 def api_timetable_detail(request, college_slug, pk):
-    """API endpoint for timetable detail, update, delete - ENFORCES COLLEGE ISOLATION"""
-    college = get_college_from_slug(college_slug)
-    if not college:
-        return JsonResponse({'error': 'College not found'}, status=404)
-    
-    # Verify user has access to this college
-    verify_user_college_access(request, college)
+    """API endpoint for timetable detail, update, delete - ENFORCES COLLEGE ISOLATION - ALWAYS RETURNS JSON"""
+    import logging
+    logger = logging.getLogger(__name__)
     
     try:
-        timetable = CollegeTimetable.objects.get(pk=pk, college=college)
-    except CollegeTimetable.DoesNotExist:
-        return JsonResponse({'error': 'Timetable not found'}, status=404)
-    
-    if request.method == 'GET':
-        # Only college admins can view details in admin portal
-        if not request.user.is_college_admin():
-            return JsonResponse({'error': 'Only college administrators can view timetable details'}, status=403)
+        # Check authentication - return JSON 401 instead of HTML redirect
+        if not request.user.is_authenticated:
+            return JsonResponse({'error': 'Authentication required'}, status=401)
         
-        return JsonResponse({
-            'id': timetable.id,
-            'course_id': timetable.course.id if timetable.course else None,
-            'course_name': timetable.course.name if timetable.course else None,
-            'timetable_type': timetable.get_timetable_type(),
-            'image_url': timetable.image.url if timetable.image else None,
-            'uploaded_by': timetable.uploaded_by.get_full_name() if timetable.uploaded_by else 'Unknown',
-            'uploaded_by_id': timetable.uploaded_by.id if timetable.uploaded_by else None,
-            'uploaded_at': timetable.uploaded_at.strftime('%Y-%m-%d %H:%M:%S') if timetable.uploaded_at else None,
-            'academic_year': timetable.academic_year,
-            'semester': timetable.semester,
-            'description': timetable.description,
-            'is_active': timetable.is_active
-        })
-    
-    elif request.method == 'PUT':
-        # Only college admins can update
-        if not request.user.is_college_admin():
-            return JsonResponse({'error': 'Only college administrators can update timetables'}, status=403)
+        college = get_college_from_slug(college_slug)
+        if not college:
+            return JsonResponse({'error': 'College not found'}, status=404)
         
-        # Get fields to update
-        course_id = request.POST.get('course_id', '').strip()
-        academic_year = request.POST.get('academic_year', '').strip() or None
-        semester = request.POST.get('semester', '').strip() or None
-        description = request.POST.get('description', '').strip()
+        # Verify user has access to this college - catch PermissionDenied
+        try:
+            verify_user_college_access(request, college)
+        except PermissionDenied as e:
+            return JsonResponse({'error': str(e)}, status=403)
         
-        # Update image if provided
-        if 'image' in request.FILES:
-            image_file = request.FILES['image']
-            # Validate file type
-            allowed_types = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp']
-            if image_file.content_type not in allowed_types:
-                return JsonResponse({'error': 'Invalid file type. Please upload JPG, PNG, GIF, or WebP image'}, status=400)
-            # Validate file size
-            if image_file.size > 10 * 1024 * 1024:
-                return JsonResponse({'error': 'File size exceeds 10MB limit'}, status=400)
-            timetable.image = image_file
+        try:
+            timetable = CollegeTimetable.objects.get(pk=pk, college=college)
+        except CollegeTimetable.DoesNotExist:
+            return JsonResponse({'error': 'Timetable not found'}, status=404)
+        except Exception as e:
+            logger.error(f"Error retrieving timetable: {str(e)}", exc_info=True)
+            return JsonResponse({'error': 'Error retrieving timetable'}, status=500)
         
-        # Update course
-        if course_id:
+        if request.method == 'GET':
             try:
-                course = CollegeCourse.objects.get(pk=int(course_id), college=college)
-                timetable.course = course
-            except (CollegeCourse.DoesNotExist, ValueError):
-                return JsonResponse({'error': 'Invalid course ID'}, status=400)
-        elif course_id == '':
-            timetable.course = None  # Set to general
+                # Only college admins can view details in admin portal
+                if not request.user.is_college_admin():
+                    return JsonResponse({'error': 'Only college administrators can view timetable details'}, status=403)
+                
+                # Safely get image URL
+                image_url = None
+                if timetable.image:
+                    try:
+                        image_url = timetable.image.url
+                    except (ValueError, AttributeError):
+                        image_url = None
+                
+                # Safely get uploaded_at
+                uploaded_at = None
+                if timetable.uploaded_at:
+                    try:
+                        uploaded_at = timetable.uploaded_at.strftime('%Y-%m-%d %H:%M:%S')
+                    except (AttributeError, ValueError):
+                        uploaded_at = None
+                
+                return JsonResponse({
+                    'id': timetable.id,
+                    'course_id': timetable.course.id if timetable.course else None,
+                    'course_name': str(timetable.course.name) if timetable.course and timetable.course.name else None,
+                    'timetable_type': str(timetable.get_timetable_type()) if hasattr(timetable, 'get_timetable_type') else None,
+                    'image_url': image_url,
+                    'uploaded_by': str(timetable.uploaded_by.get_full_name()) if timetable.uploaded_by and hasattr(timetable.uploaded_by, 'get_full_name') else (str(timetable.uploaded_by) if timetable.uploaded_by else 'Unknown'),
+                    'uploaded_by_id': timetable.uploaded_by.id if timetable.uploaded_by else None,
+                    'uploaded_at': uploaded_at,
+                    'academic_year': str(timetable.academic_year) if timetable.academic_year else None,
+                    'semester': timetable.semester if timetable.semester is not None else None,
+                    'description': str(timetable.description) if timetable.description else None,
+                    'is_active': bool(timetable.is_active)
+                })
+            except Exception as e:
+                logger.error(f"Error in GET api_timetable_detail: {str(e)}", exc_info=True)
+                return JsonResponse({'error': 'An error occurred while fetching timetable details'}, status=500)
         
-        if academic_year is not None:
-            timetable.academic_year = academic_year
-        if semester is not None:
+        elif request.method == 'PUT':
             try:
-                semester = int(semester) if semester else None
-                if semester:
-                    max_semester = college.get_max_semester()
-                    if semester < 1 or semester > max_semester:
-                        return JsonResponse({'error': f'Semester must be between 1 and {max_semester}'}, status=400)
-                timetable.semester = semester
-            except ValueError:
-                return JsonResponse({'error': 'Invalid semester value'}, status=400)
+                # Only college admins can update
+                if not request.user.is_college_admin():
+                    return JsonResponse({'error': 'Only college administrators can update timetables'}, status=403)
+                
+                # Get fields to update from POST (multipart/form-data)
+                course_id = request.POST.get('course_id', '').strip()
+                academic_year = request.POST.get('academic_year', '').strip() or None
+                semester = request.POST.get('semester', '').strip() or None
+                description = request.POST.get('description', '').strip() or None
+                
+                # Update image if provided
+                if 'image' in request.FILES:
+                    image_file = request.FILES['image']
+                    # Validate file type
+                    allowed_types = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp']
+                    if image_file.content_type not in allowed_types:
+                        return JsonResponse({'error': 'Invalid file type. Please upload JPG, PNG, GIF, or WebP image'}, status=400)
+                    # Validate file size
+                    if image_file.size > 10 * 1024 * 1024:
+                        return JsonResponse({'error': 'File size exceeds 10MB limit'}, status=400)
+                    timetable.image = image_file
+                
+                # Update course
+                if course_id:
+                    try:
+                        course = CollegeCourse.objects.get(pk=int(course_id), college=college)
+                        timetable.course = course
+                    except (CollegeCourse.DoesNotExist, ValueError, TypeError):
+                        return JsonResponse({'error': 'Invalid course ID'}, status=400)
+                elif course_id == '':
+                    timetable.course = None  # Set to general
+                
+                if academic_year is not None:
+                    timetable.academic_year = academic_year
+                if semester is not None:
+                    try:
+                        semester = int(semester) if semester else None
+                        if semester:
+                            max_semester = college.get_max_semester()
+                            if semester < 1 or semester > max_semester:
+                                return JsonResponse({'error': f'Semester must be between 1 and {max_semester}'}, status=400)
+                        timetable.semester = semester
+                    except (ValueError, TypeError, AttributeError):
+                        return JsonResponse({'error': 'Invalid semester value'}, status=400)
+                
+                timetable.description = description
+                timetable.save()
+                
+                # Safely get image URL
+                image_url = None
+                if timetable.image:
+                    try:
+                        image_url = timetable.image.url
+                    except (ValueError, AttributeError):
+                        image_url = None
+                
+                return JsonResponse({
+                    'id': timetable.id,
+                    'course_id': timetable.course.id if timetable.course else None,
+                    'course_name': str(timetable.course.name) if timetable.course and timetable.course.name else None,
+                    'timetable_type': str(timetable.get_timetable_type()) if hasattr(timetable, 'get_timetable_type') else None,
+                    'image_url': image_url,
+                    'academic_year': str(timetable.academic_year) if timetable.academic_year else None,
+                    'semester': timetable.semester if timetable.semester is not None else None,
+                    'description': str(timetable.description) if timetable.description else None,
+                    'message': 'Timetable updated successfully'
+                })
+            except Exception as e:
+                logger.error(f"Error in PUT api_timetable_detail: {str(e)}", exc_info=True)
+                return JsonResponse({'error': f'An error occurred while updating timetable: {str(e)}'}, status=500)
         
-        timetable.description = description
-        timetable.save()
-        
-        return JsonResponse({
-            'id': timetable.id,
-            'course_id': timetable.course.id if timetable.course else None,
-            'course_name': timetable.course.name if timetable.course else None,
-            'timetable_type': timetable.get_timetable_type(),
-            'image_url': timetable.image.url if timetable.image else None,
-            'academic_year': timetable.academic_year,
-            'semester': timetable.semester,
-            'description': timetable.description,
-            'message': 'Timetable updated successfully'
-        })
+        elif request.method == 'DELETE':
+            try:
+                # Only college admins can delete
+                if not request.user.is_college_admin():
+                    return JsonResponse({'error': 'Only college administrators can delete timetables'}, status=403)
+                
+                # Soft delete
+                timetable.is_active = False
+                timetable.save()
+                
+                return JsonResponse({'success': True, 'message': 'Timetable deleted successfully'}, status=200)
+            except Exception as e:
+                logger.error(f"Error in DELETE api_timetable_detail: {str(e)}", exc_info=True)
+                return JsonResponse({'error': f'An error occurred while deleting timetable: {str(e)}'}, status=500)
     
-    elif request.method == 'DELETE':
-        # Only college admins can delete
-        if not request.user.is_college_admin():
-            return JsonResponse({'error': 'Only college administrators can delete timetables'}, status=403)
-        
-        # Soft delete
-        timetable.is_active = False
-        timetable.save()
-        
-        return JsonResponse({'success': True, 'message': 'Timetable deleted successfully'}, status=200)
+    except Exception as e:
+        logger.error(f"Unexpected error in api_timetable_detail: {str(e)}", exc_info=True)
+        return JsonResponse({'error': 'An unexpected error occurred'}, status=500)
 
 
 @csrf_exempt
@@ -4983,9 +5182,18 @@ def api_student_timetable(request, college_slug):
     academic_year_param = request.GET.get('academic_year', '').strip()
     semester_param = request.GET.get('semester', '').strip()
     
-    # Use provided filters, or fall back to current college settings, or None (no filter)
+    # Use provided filters, or fall back to student's current semester, then college settings, or None
     academic_year = academic_year_param if academic_year_param else (current_academic_year if current_academic_year else None)
-    semester_str = semester_param if semester_param else (str(current_semester) if current_semester else None)
+    
+    # Priority: provided param > student's current_semester > college's current_semester > None
+    if semester_param:
+        semester_str = semester_param
+    elif hasattr(student, 'current_semester') and student.current_semester:
+        semester_str = str(student.current_semester)
+    elif current_semester:
+        semester_str = str(current_semester)
+    else:
+        semester_str = None
     
     semester = None
     if semester_str:

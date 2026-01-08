@@ -1898,7 +1898,7 @@
                             <p id="timetable-meta" style="margin: 0; color: var(--text-light); font-size: 14px;"></p>
                         </div>
                         <div id="timetable-container" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; background: var(--bg-white);">
-                            <img id="timetable-image" src="" alt="Timetable" style="max-width: 100%; height: auto; border-radius: 4px; cursor: pointer; display: none;" onload="this.style.display='block';" onerror="this.style.display='none'; document.getElementById('timetable-content').style.display='none'; document.getElementById('timetable-empty').style.display='block';" onclick="viewTimetableFullscreen(this.src)">
+                            <img id="timetable-image" src="" alt="Timetable" style="max-width: 100%; width: 100%; height: auto; border-radius: 4px; cursor: pointer; display: none; object-fit: contain; box-shadow: 0 2px 8px rgba(0,0,0,0.1);" onclick="viewTimetableFullscreen(this.src)">
                             <div id="timetable-grid" style="display: none; overflow-x: auto;"></div>
                         </div>
                         <p id="timetable-hint" style="margin-top: 12px; color: var(--text-light); font-size: 12px; display: none;">
@@ -3554,16 +3554,38 @@
                     gridContainer.style.display = 'none';
                     hint.style.display = 'block';
                     imageContainer.style.display = 'none'; // Hide until loaded
-                    imageContainer.src = data.image_url;
+                    
+                    // Construct absolute URL if relative
+                    let imageUrl = data.image_url;
+                    if (imageUrl && imageUrl.startsWith('/')) {
+                        // Relative URL - make it absolute
+                        imageUrl = window.location.origin + imageUrl;
+                    } else if (imageUrl && !imageUrl.startsWith('http://') && !imageUrl.startsWith('https://')) {
+                        // Relative path without leading slash
+                        imageUrl = window.location.origin + '/' + imageUrl;
+                    }
+                    
+                    // Set up error handler before setting src
                     imageContainer.onerror = function() {
+                        console.error('Failed to load timetable image:', imageUrl);
                         this.style.display = 'none';
                         loading.style.display = 'none';
                         content.style.display = 'none';
                         empty.style.display = 'block';
+                        const emptyText = empty.querySelector('p');
+                        if (emptyText) {
+                            emptyText.textContent = 'Unable to load timetable image. Please contact support.';
+                        }
                     };
+                    
+                    // Set up load handler
                     imageContainer.onload = function() {
                         this.style.display = 'block';
+                        loading.style.display = 'none';
                     };
+                    
+                    // Set the image source (this will trigger onload or onerror)
+                    imageContainer.src = imageUrl;
                 } else {
                     loading.style.display = 'none';
                     content.style.display = 'none';

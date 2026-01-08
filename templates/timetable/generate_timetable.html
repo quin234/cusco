@@ -36,11 +36,33 @@
         <!-- Recommendations/Errors Display -->
         <div id="recommendationsContainer" style="display: none; margin-bottom: 16px;"></div>
         
+        <!-- Summary Display -->
+        <div id="summaryContainer" style="display: none; margin-top: 16px; margin-bottom: 16px;">
+            <div class="content-card" style="background: #f8f9fa; border-left: 4px solid var(--primary-color);">
+                <div class="card-body" style="padding: 12px 16px;">
+                    <div style="display: flex; gap: 24px; flex-wrap: wrap; align-items: center;">
+                        <div>
+                            <strong style="color: var(--primary-color);">Total Units:</strong>
+                            <span id="totalUnitsCount" style="margin-left: 8px;">0</span>
+                        </div>
+                        <div>
+                            <strong style="color: #28a745;">Assigned:</strong>
+                            <span id="assignedUnitsCount" style="margin-left: 8px; color: #28a745;">0</span>
+                        </div>
+                        <div>
+                            <strong style="color: #dc3545;">Failed:</strong>
+                            <span id="failedUnitsCount" style="margin-left: 8px; color: #dc3545;">0</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
         <!-- Grid Container -->
         <div id="timetableGridContainer" style="margin-top: 24px;">
             <div class="content-card">
                 <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
-                    <h3 class="card-title"><i class="fas fa-table"></i> Timetable Grid</h3>
+                    <h3 class="card-title"><i class="fas fa-table"></i> Timetable Grid (Days × Time Slots)</h3>
                     <div style="display: flex; gap: 8px; align-items: center;">
                         <!-- Mode Toggle -->
                         <div class="btn-group" role="group" style="display: flex; gap: 4px;">
@@ -61,6 +83,23 @@
                         <div id="timetableGrid" style="min-width: 100%;">
                             <!-- Grid will be rendered here -->
                         </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Failed Units Container -->
+        <div id="failedUnitsContainer" style="display: none; margin-top: 24px;">
+            <div class="content-card" style="border-left: 4px solid #dc3545;">
+                <div class="card-header" style="background: #f8d7da; border-bottom: 1px solid #dc3545;">
+                    <h3 class="card-title" style="color: #721c24;">
+                        <i class="fas fa-exclamation-triangle"></i> Failed Units
+                        <span id="failedUnitsHeaderCount" style="margin-left: 8px; font-size: 14px;">(0)</span>
+                    </h3>
+                </div>
+                <div class="card-body" style="padding: 16px;">
+                    <div id="failedUnitsGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; max-height: 400px; overflow-y: auto;">
+                        <!-- Failed units cards will be rendered here -->
                     </div>
                 </div>
             </div>
@@ -274,45 +313,28 @@ function loadGridData() {
         });
 }
 
-// Render empty grid
+// Render empty grid (days × time slots layout)
 function renderEmptyGrid() {
     const grid = document.getElementById('timetableGrid');
     let html = '<table class="timetable-grid-table" style="width: 100%; border-collapse: collapse;">';
     
     // Header row with days
-    html += '<thead><tr><th class="grid-row-header" style="position: sticky; left: 0; z-index: 10; background: var(--bg-card); border: 1px solid var(--border-color); padding: 12px; min-width: 150px;">Row</th>';
+    html += '<thead><tr><th class="grid-time-header" style="position: sticky; left: 0; z-index: 10; background: var(--bg-card); border: 1px solid var(--border-color); padding: 12px; min-width: 120px;">Time</th>';
     for (const day of days) {
-        html += `<th class="grid-day-header" style="border: 1px solid var(--border-color); padding: 12px; background: var(--primary-color); color: white; min-width: 120px; position: sticky; top: 0; z-index: 9;">${day.name}</th>`;
+        html += `<th class="grid-day-header" style="border: 1px solid var(--border-color); padding: 12px; background: var(--primary-color); color: white; min-width: 150px; position: sticky; top: 0; z-index: 9;">${day.name}</th>`;
     }
     html += '</tr></thead><tbody>';
     
-    // Empty rows based on view mode
-    let rows = [];
-    if (currentViewMode === 'course') {
-        rows = courses;
-    } else if (currentViewMode === 'lecturer') {
-        rows = lecturers;
+    // Rows for each time slot
+    if (timeSlots.length === 0) {
+        html += '<tr><td colspan="' + (days.length + 1) + '" style="text-align: center; padding: 40px; color: var(--text-secondary);">No time slots configured. Please add time slots in Setup Data.</td></tr>';
     } else {
-        rows = classrooms;
-    }
-    
-    if (rows.length === 0) {
-        html += '<tr><td colspan="' + (days.length + 1) + '" style="text-align: center; padding: 40px; color: var(--text-secondary);">No courses/lecturers available. Grid will populate after generation.</td></tr>';
-    } else {
-        for (const row of rows) {
-            html += `<tr><td class="grid-row-header" style="position: sticky; left: 0; z-index: 8; background: var(--bg-card); border: 1px solid var(--border-color); padding: 12px; font-weight: bold;">${row.label || row.name}</td>`;
+        for (const timeSlot of timeSlots) {
+            html += `<tr><td class="grid-time-cell" style="position: sticky; left: 0; z-index: 8; background: var(--bg-card); border: 1px solid var(--border-color); padding: 12px; font-weight: bold; text-align: center;">${timeSlot.start}<br>${timeSlot.end}</td>`;
             
             for (const day of days) {
-                html += '<td class="grid-cell empty-cell" style="border: 1px solid var(--border-color); padding: 4px; min-height: 200px; vertical-align: top; position: relative;">';
-                
-                // Show time slots
-                for (const timeSlot of timeSlots) {
-                    html += `<div class="time-slot-container" style="min-height: 50px; border-bottom: 1px dashed var(--border-color); padding: 2px 0;">`;
-                    html += `<div style="font-size: 10px; color: var(--text-secondary); padding: 2px 4px;">${timeSlot.start} - ${timeSlot.end}</div>`;
-                    html += '<div style="min-height: 30px;"></div>';
-                    html += '</div>';
-                }
-                
+                html += '<td class="grid-cell empty-cell" style="border: 1px solid var(--border-color); padding: 4px; min-height: 80px; vertical-align: top; position: relative; background: #f8f9fa;">';
+                html += '<div style="min-height: 60px; color: var(--text-secondary); font-size: 11px; text-align: center; padding-top: 20px;">Empty</div>';
                 html += '</td>';
             }
             html += '</tr>';
@@ -326,26 +348,164 @@ function renderEmptyGrid() {
 // Load timetable grid with data
 function loadTimetableGrid(runId) {
     currentRunId = runId;
-    fetch(`/timetable/api/run/${runId}/grid-data/?mode=${currentViewMode}`)
+    
+    // For compact view (days × time slots), use table data structure
+    // Always use compact view by default for the main display
+    fetch(`/timetable/api/run/${runId}/table-data/`)
         .then(response => response.json())
         .then(data => {
-        if (data.success) {
-            currentGridData = data.data;
-            updateDeployButton(data.data.status);
-            renderGrid(data.data);
-        }
-    });
+            if (data.success) {
+                currentGridData = data.data;
+                updateDeployButton(data.data.status);
+                renderCompactGrid(data.data);
+            }
+        })
+        .catch(() => {
+            // Fallback to grid data if table endpoint doesn't exist
+            fetch(`/timetable/api/run/${runId}/grid-data/?mode=${currentViewMode}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        currentGridData = data.data;
+                        updateDeployButton(data.data.status);
+                        renderGrid(data.data);
+                    }
+                });
+        });
 }
 
-// Render grid with entries
+// Render timetable grid from generator response data
+function renderTimetableGridFromData(gridData) {
+    const grid = document.getElementById('timetableGrid');
+    if (!gridData || !gridData.days || !gridData.rows) {
+        renderEmptyGrid();
+        return;
+    }
+    
+    // Determine which row type to display based on current view mode
+    let rowsToDisplay = [];
+    if (currentViewMode === 'lecturer') {
+        rowsToDisplay = gridData.rows.lecturers || [];
+    } else if (currentViewMode === 'classroom') {
+        rowsToDisplay = gridData.rows.halls || [];
+    } else {
+        // Default to courses
+        rowsToDisplay = gridData.rows.courses || [];
+    }
+    
+    let html = '<table class="timetable-grid-table" style="width: 100%; border-collapse: collapse;">';
+    
+    // Header row with days
+    html += '<thead><tr><th class="grid-row-header" style="position: sticky; left: 0; z-index: 10; background: var(--bg-card); border: 1px solid var(--border-color); padding: 12px; min-width: 150px;">Row</th>';
+    for (const day of gridData.days) {
+        html += `<th class="grid-day-header" style="border: 1px solid var(--border-color); padding: 12px; background: var(--primary-color); color: white; min-width: 150px; position: sticky; top: 0; z-index: 9;">${day.name}</th>`;
+    }
+    html += '</tr></thead><tbody>';
+    
+    // Rows for each lecturer/course/hall
+    if (rowsToDisplay.length === 0) {
+        html += `<tr><td colspan="${gridData.days.length + 1}" style="text-align: center; padding: 40px; color: var(--text-secondary);">No entries found for this view mode.</td></tr>`;
+    } else {
+        for (const row of rowsToDisplay) {
+            html += `<tr><td class="grid-row-header" style="position: sticky; left: 0; z-index: 8; background: var(--bg-card); border: 1px solid var(--border-color); padding: 12px; font-weight: bold;">${row.name}</td>`;
+            
+            for (const day of gridData.days) {
+                const dayKey = String(day.id);
+                const unitCards = row.cells[dayKey] || [];
+                
+                html += '<td class="grid-cell" style="border: 1px solid var(--border-color); padding: 2px; min-height: 50px; vertical-align: top; position: relative;">';
+                
+                if (unitCards.length > 0) {
+                    for (const card of unitCards) {
+                        const color = getUnitColor(card.unit_code);
+                        // Build comprehensive tooltip with all info
+                        const coursesList = Array.isArray(card.courses) ? card.courses.join(', ') : card.course_name || 'N/A';
+                        const tooltip = `${card.unit_code} - ${card.unit_name}\n` +
+                                      `Courses: ${coursesList}\n` +
+                                      `Lecturer: ${card.lecturer_name}\n` +
+                                      `Hall: ${card.classroom_name}\n` +
+                                      `Time: ${card.time_slot_start} - ${card.time_slot_end}`;
+                        html += `<div class="timetable-slot assigned-slot" 
+                            style="background: ${color}; border: 1px solid rgba(0,0,0,0.1); padding: 4px 6px; margin: 1px 0; border-radius: 3px; font-size: 10px; cursor: default; min-height: 24px; display: flex; align-items: center; justify-content: center;"
+                            title="${tooltip}">
+                            <strong style="color: #155724; font-size: 10px;">${card.unit_code}</strong>
+                        </div>`;
+                    }
+                } else {
+                    html += '<div style="min-height: 40px; color: var(--text-secondary); font-size: 10px; text-align: center; padding-top: 12px;">Empty</div>';
+                }
+                
+                html += '</td>';
+            }
+            html += '</tr>';
+        }
+    }
+    
+    html += '</tbody></table>';
+    grid.innerHTML = html;
+}
+
+// Render compact grid (days × time slots) from table data
+function renderCompactGrid(data) {
+    const grid = document.getElementById('timetableGrid');
+    let html = '<table class="timetable-grid-table" style="width: 100%; border-collapse: collapse;">';
+    
+    // Header row with days
+    html += '<thead><tr><th class="grid-time-header" style="position: sticky; left: 0; z-index: 10; background: var(--bg-card); border: 1px solid var(--border-color); padding: 12px; min-width: 120px;">Time</th>';
+    for (const day of data.days) {
+        html += `<th class="grid-day-header" style="border: 1px solid var(--border-color); padding: 12px; background: var(--primary-color); color: white; min-width: 150px; position: sticky; top: 0; z-index: 9;">${day.name}</th>`;
+    }
+    html += '</tr></thead><tbody>';
+    
+    // Rows for each time slot
+    if (data.table_rows && data.table_rows.length > 0) {
+        for (const row of data.table_rows) {
+            const timeSlot = row.time_slot;
+            const timeStr = timeSlot.start_time.length > 5 ? timeSlot.start_time.substring(0,5) : timeSlot.start_time;
+            const endTimeStr = timeSlot.end_time.length > 5 ? timeSlot.end_time.substring(0,5) : timeSlot.end_time;
+            html += `<tr><td class="grid-time-cell" style="position: sticky; left: 0; z-index: 8; background: var(--bg-card); border: 1px solid var(--border-color); padding: 12px; font-weight: bold; text-align: center;">${timeStr}<br>${endTimeStr}</td>`;
+            
+            for (let i = 0; i < data.days.length; i++) {
+                const entry = row.day_entries[i];
+                html += '<td class="grid-cell" style="border: 1px solid var(--border-color); padding: 4px; min-height: 80px; vertical-align: top; position: relative;">';
+                
+                if (entry) {
+                    const color = getUnitColor(entry.unit.code);
+                    const lecturerName = entry.lecturer ? entry.lecturer.get_full_name : 'TBA';
+                    const classroomName = entry.classroom ? entry.classroom.name : 'TBA';
+                    const tooltip = `${entry.unit.code} - ${entry.unit.name}\n${entry.course.name}\n${lecturerName} | ${classroomName}`;
+                    html += `<div class="timetable-slot assigned-slot" 
+                        style="background: ${color}; border: 1px solid rgba(0,0,0,0.1); padding: 6px; margin: 2px 0; border-radius: 4px; font-size: 11px; cursor: default;"
+                        title="${tooltip.replace(/\n/g, ' | ')}">
+                        <strong style="color: #155724; display: block; margin-bottom: 2px;">${entry.unit.code}</strong>
+                        <div style="font-size: 9px; color: var(--text-secondary);">${lecturerName}</div>
+                        <div style="font-size: 9px; color: var(--text-secondary);"><i class="fas fa-door-open"></i> ${classroomName}</div>
+                    </div>`;
+                } else {
+                    html += '<div style="min-height: 60px; color: var(--text-secondary); font-size: 11px; text-align: center; padding-top: 20px;">Empty</div>';
+                }
+                
+                html += '</td>';
+            }
+            html += '</tr>';
+        }
+    } else {
+        html += `<tr><td colspan="${data.days.length + 1}" style="text-align: center; padding: 40px; color: var(--text-secondary);">No timetable entries found.</td></tr>`;
+    }
+    
+    html += '</tbody></table>';
+    grid.innerHTML = html;
+}
+
+// Render grid with entries (days × time slots layout)
 function renderGrid(data) {
     const grid = document.getElementById('timetableGrid');
     let html = '<table class="timetable-grid-table" style="width: 100%; border-collapse: collapse;">';
     
     // Header row with days
-    html += '<thead><tr><th class="grid-row-header" style="position: sticky; left: 0; z-index: 10; background: var(--bg-card); border: 1px solid var(--border-color); padding: 12px; min-width: 150px;">Row</th>';
+    html += '<thead><tr><th class="grid-time-header" style="position: sticky; left: 0; z-index: 10; background: var(--bg-card); border: 1px solid var(--border-color); padding: 12px; min-width: 120px;">Time</th>';
     for (const day of data.days) {
-        html += `<th class="grid-day-header" style="border: 1px solid var(--border-color); padding: 12px; background: var(--primary-color); color: white; min-width: 120px; position: sticky; top: 0; z-index: 9;">${day.name}</th>`;
+        html += `<th class="grid-day-header" style="border: 1px solid var(--border-color); padding: 12px; background: var(--primary-color); color: white; min-width: 150px; position: sticky; top: 0; z-index: 9;">${day.name}</th>`;
     }
     html += '</tr></thead><tbody>';
     
@@ -353,64 +513,57 @@ function renderGrid(data) {
     const isRegistrar = {% if is_registrar %}true{% else %}false{% endif %};
     const isEditable = data.status === 'generated' || (data.status === 'published' && isRegistrar);
     
-    // Rows (courses or lecturers)
-    for (const row of data.rows) {
-        html += `<tr><td class="grid-row-header" style="position: sticky; left: 0; z-index: 8; background: var(--bg-card); border: 1px solid var(--border-color); padding: 12px; font-weight: bold;">${row.label}</td>`;
+    // Build entries by day and time slot
+    const entriesByDayTimeSlot = {};
+    for (const entryId in data.entries) {
+        const entry = data.entries[entryId];
+        const key = `${entry.day_id}_${entry.time_slot_id}`;
+        if (!entriesByDayTimeSlot[key]) {
+            entriesByDayTimeSlot[key] = [];
+        }
+        entriesByDayTimeSlot[key].push(entry);
+    }
+    
+    // Rows for each time slot
+    for (const timeSlot of data.all_time_slots) {
+        html += `<tr><td class="grid-time-cell" style="position: sticky; left: 0; z-index: 8; background: var(--bg-card); border: 1px solid var(--border-color); padding: 12px; font-weight: bold; text-align: center;">${timeSlot.start}<br>${timeSlot.end}</td>`;
         
         for (const day of data.days) {
-            const entryIds = row.day_entries[day.id] || [];
+            const key = `${day.id}_${timeSlot.id}`;
+            const cellEntries = entriesByDayTimeSlot[key] || [];
+            
             html += `<td class="grid-cell ${isEditable ? 'editable-cell' : ''}" 
                 data-day-id="${day.id}"
-                style="border: 1px solid var(--border-color); padding: 4px; min-height: 200px; vertical-align: top; position: relative;">`;
+                data-time-slot-id="${timeSlot.id}"
+                style="border: 1px solid var(--border-color); padding: 4px; min-height: 80px; vertical-align: top; position: relative;">`;
             
-            // Group entries by time slot
-            const entriesByTimeSlot = {};
-            for (const entryId of entryIds) {
-                const entry = data.entries[entryId];
-                if (entry) {
-                    const tsId = entry.time_slot_id;
-                    if (!entriesByTimeSlot[tsId]) {
-                        entriesByTimeSlot[tsId] = [];
-                    }
-                    entriesByTimeSlot[tsId].push(entry);
+            if (cellEntries.length > 0) {
+                for (const entry of cellEntries) {
+                    const color = getUnitColor(entry.unit_code);
+                    const isSelected = selectedEntryId === entry.id;
+                    const tooltip = `${entry.unit_code} - ${entry.unit_name}\n${entry.course_name}\n${entry.lecturer_name} | ${entry.classroom_name}`;
+                    html += `<div class="timetable-slot assigned-slot ${isSelected ? 'selected' : ''}" 
+                        data-entry-id="${entry.id}"
+                        data-day-id="${entry.day_id}"
+                        data-time-slot-id="${entry.time_slot_id}"
+                        style="background: ${color}; border: 1px solid rgba(0,0,0,0.1); padding: 6px; margin: 2px 0; border-radius: 4px; cursor: ${isEditable ? 'pointer' : 'default'}; font-size: 11px; ${isSelected ? 'border: 2px solid var(--primary-color); box-shadow: 0 0 8px rgba(0,123,255,0.5);' : ''}"
+                        ${isEditable ? `onclick="handleEntryClick(event, ${entry.id})"` : ''}
+                        title="${tooltip}">
+                        <strong style="color: #155724; display: block; margin-bottom: 2px;">${entry.unit_code}</strong>
+                        <div style="font-size: 9px; color: var(--text-secondary);">${entry.lecturer_name}</div>
+                        <div style="font-size: 9px; color: var(--text-secondary);"><i class="fas fa-door-open"></i> ${entry.classroom_name}</div>
+                    </div>`;
                 }
-            }
-            
-            // Render time slots with entries
-            for (const timeSlot of data.all_time_slots) {
-                const tsEntries = entriesByTimeSlot[timeSlot.id] || [];
-                html += `<div class="time-slot-container" data-time-slot-id="${timeSlot.id}" style="min-height: 50px; border-bottom: 1px dashed var(--border-color); padding: 2px 0;">`;
-                html += `<div style="font-size: 10px; color: var(--text-secondary); padding: 2px 4px;">${timeSlot.start} - ${timeSlot.end}</div>`;
-                
-                if (tsEntries.length > 0) {
-                    for (const entry of tsEntries) {
-                        const color = getUnitColor(entry.unit_code);
-                        const isSelected = selectedEntryId === entry.id;
-                        const tooltip = `${entry.time_slot_start} - ${entry.time_slot_end} | ${entry.classroom_name} | ${entry.lecturer_name}`;
-                        html += `<div class="timetable-slot ${isSelected ? 'selected' : ''}" 
-                            data-entry-id="${entry.id}"
-                            data-day-id="${entry.day_id}"
-                            data-time-slot-id="${entry.time_slot_id}"
-                            style="background: ${color}; padding: 6px; margin: 2px 0; border-radius: 4px; cursor: ${isEditable ? 'pointer' : 'default'}; font-size: 12px; ${isSelected ? 'border: 2px solid var(--primary-color); box-shadow: 0 0 8px rgba(0,123,255,0.5);' : ''}"
-                            ${isEditable ? `onclick="handleEntryClick(event, ${entry.id})"` : ''}
-                            title="${tooltip}">
-                            <strong>${entry.unit_code}</strong>
-                            <div style="font-size: 10px; color: var(--text-secondary); margin-top: 2px;">${entry.time_slot_start}-${entry.time_slot_end}</div>
-                        </div>`;
-                    }
-                } else if (isEditable) {
-                    // Empty time slot - clickable for placement
-                    html += `<div class="empty-time-slot" 
-                        data-day-id="${day.id}"
-                        data-time-slot-id="${timeSlot.id}"
-                        style="min-height: 30px; cursor: pointer; border: 1px dashed transparent; border-radius: 4px; transition: all 0.2s;"
-                        onclick="handleEmptySlotClick(${day.id}, ${timeSlot.id}, this)"
-                        onmouseenter="this.style.borderColor='var(--primary-color)'; this.style.backgroundColor='var(--light-color)'"
-                        onmouseleave="this.style.borderColor='transparent'; this.style.backgroundColor=''"
-                        title="Click to place selected unit here"></div>`;
-                }
-                
-                html += '</div>';
+            } else if (isEditable) {
+                // Empty time slot - clickable for placement
+                html += `<div class="empty-time-slot" 
+                    data-day-id="${day.id}"
+                    data-time-slot-id="${timeSlot.id}"
+                    style="min-height: 60px; cursor: pointer; border: 1px dashed transparent; border-radius: 4px; transition: all 0.2s;"
+                    onclick="handleEmptySlotClick(${day.id}, ${timeSlot.id}, this)"
+                    onmouseenter="this.style.borderColor='var(--primary-color)'; this.style.backgroundColor='var(--light-color)'"
+                    onmouseleave="this.style.borderColor='transparent'; this.style.backgroundColor=''"
+                    title="Click to place selected unit here"></div>`;
             }
             
             html += '</td>';
@@ -532,7 +685,10 @@ function switchViewMode(mode) {
     document.getElementById('viewModeLecturer').className = mode === 'lecturer' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
     document.getElementById('viewModeClassroom').className = mode === 'classroom' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
     
-    if (currentRunId) {
+    // If we have grid data in memory, re-render with new view mode
+    if (currentGridData && currentGridData.timetable_grid) {
+        renderTimetableGridFromData(currentGridData.timetable_grid);
+    } else if (currentRunId) {
         loadTimetableGrid(currentRunId);
     } else {
         renderEmptyGrid();
@@ -549,6 +705,9 @@ function generateNewTimetable() {
     btn.disabled = true;
     btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generating...';
     
+    // Show spinner overlay
+    showSpinner();
+    
     const formData = new FormData();
     formData.append('action', 'generate');
     
@@ -556,6 +715,7 @@ function generateNewTimetable() {
     if (!csrfToken) {
         btn.disabled = false;
         btn.innerHTML = '<i class="fas fa-magic"></i> Generate New';
+        hideSpinner();
         showRecommendations(['CSRF token not found. Please refresh the page.'], 'error');
         return;
     }
@@ -571,30 +731,102 @@ function generateNewTimetable() {
     .then(data => {
         btn.disabled = false;
         btn.innerHTML = '<i class="fas fa-magic"></i> Generate New';
+        hideSpinner();
         
         if (data.success) {
+            // Update summary display
+            updateSummaryDisplay(data);
+            
+            // Store grid data for view mode switching
+            if (data.timetable_grid) {
+                currentGridData = { timetable_grid: data.timetable_grid };
+                renderTimetableGridFromData(data.timetable_grid);
+            }
+            
+            // Display failed units if any
+            if (data.failed_units && data.failed_units.length > 0) {
+                displayFailedUnits(data.failed_units);
+            } else {
+                hideFailedUnits();
+            }
+            
             // Show success message
-            showRecommendations([data.message], 'success');
+            const successMessages = [data.message];
+            
+            // Add course-semester summary messages if available
+            if (data.summary_messages && data.summary_messages.length > 0) {
+                successMessages.push(...data.summary_messages);
+            }
+            
+            showRecommendations(successMessages, data.total_units_failed > 0 ? 'warning' : 'success');
+            
+            // Display course-semester summary table if available
+            if (data.course_semester_summary && data.course_semester_summary.length > 0) {
+                displayCourseSemesterSummary(data.course_semester_summary);
+            }
+            
             // Update deploy button state
             updateDeployButton('generated');
-            // Reload grid
-            setTimeout(() => {
-                loadGridData();
-            }, 1000);
+            // Reload grid (fallback to API if timetable_grid not provided)
+            if (!data.timetable_grid) {
+                setTimeout(() => {
+                    loadGridData();
+                }, 1000);
+            }
         } else {
-            // Show errors and recommendations
-            const messages = [data.message];
-            if (data.errors) messages.push(...data.errors);
+            // Show errors and recommendations with full details
+            const messages = [data.message || 'Timetable generation failed'];
+            
+            // Add error details if available
+            if (data.errors && data.errors.length > 0) {
+                messages.push('Error Details:');
+                data.errors.forEach(error => {
+                    messages.push(`  • ${error}`);
+                });
+            }
+            
+            // Add error type and details if available
+            if (data.error_type) {
+                messages.push(`Error Type: ${data.error_type}`);
+            }
+            if (data.error_details) {
+                messages.push(`Details: ${data.error_details}`);
+            }
+            
             showRecommendations(messages, 'error');
-            if (data.recommendations) {
+            
+            // Show recommendations
+            if (data.recommendations && data.recommendations.length > 0) {
                 showRecommendations(data.recommendations, 'info');
             }
+            
+            // Display feasibility data if available (for failed validations)
+            if (data.feasibility && data.feasibility.course_semester_results) {
+                displayFeasibilityReport(data.feasibility);
+            }
+            
+            // Log to console for debugging
+            console.error('Timetable generation error:', data);
         }
     })
     .catch(error => {
         btn.disabled = false;
         btn.innerHTML = '<i class="fas fa-magic"></i> Generate New';
-            showRecommendations(['Error: ' + error.message], 'error');
+        hideSpinner();
+        console.error('Timetable generation fetch error:', error);
+        
+        // Try to get error details from response if available
+        let errorMessage = 'Network or server error occurred.';
+        if (error.message) {
+            errorMessage = error.message;
+        }
+        
+        showRecommendations([
+            'Failed to generate timetable.',
+            `Error: ${errorMessage}`,
+            'Please check your connection and try again.',
+            'If the problem persists, check the browser console (F12) for more details.'
+        ], 'error');
     });
 }
 
@@ -672,19 +904,250 @@ function deployTimetable() {
 }
 
 // Show recommendations/errors
+// Display course-semester summary table
+function displayCourseSemesterSummary(summary) {
+    const container = document.getElementById('recommendationsContainer');
+    if (!container) return;
+    
+    // Remove any existing summary table
+    const existingTable = container.querySelector('.course-semester-summary-table');
+    if (existingTable) {
+        existingTable.remove();
+    }
+    
+    // Create summary table
+    const tableDiv = document.createElement('div');
+    tableDiv.className = 'course-semester-summary-table';
+    tableDiv.style.cssText = 'margin-top: 16px; background: white; border-radius: 8px; padding: 16px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);';
+    
+    tableDiv.innerHTML = `
+        <h4 style="margin: 0 0 12px 0; color: #28a745; font-size: 16px;">
+            <i class="fas fa-table"></i> Timetable Generation Summary
+        </h4>
+        <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+                <tr style="background: #f8f9fa; border-bottom: 2px solid #dee2e6;">
+                    <th style="padding: 10px; text-align: left; font-weight: 600;">Course</th>
+                    <th style="padding: 10px; text-align: center; font-weight: 600;">Semester</th>
+                    <th style="padding: 10px; text-align: center; font-weight: 600;">Units Scheduled</th>
+                    <th style="padding: 10px; text-align: center; font-weight: 600;">Students</th>
+                    <th style="padding: 10px; text-align: center; font-weight: 600;">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${summary.map(s => `
+                    <tr style="border-bottom: 1px solid #dee2e6;">
+                        <td style="padding: 10px;">${s.course_name}</td>
+                        <td style="padding: 10px; text-align: center;">Semester ${s.semester}</td>
+                        <td style="padding: 10px; text-align: center; font-weight: 600;">${s.units_assigned}</td>
+                        <td style="padding: 10px; text-align: center;">${s.student_count}</td>
+                        <td style="padding: 10px; text-align: center;">
+                            <span style="background: #d4edda; color: #155724; padding: 4px 8px; border-radius: 4px; font-size: 12px;">
+                                <i class="fas fa-check-circle"></i> Scheduled
+                            </span>
+                        </td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        </table>
+    `;
+    
+    container.appendChild(tableDiv);
+}
+
+// Display feasibility report for failed validations
+function displayFeasibilityReport(feasibility) {
+    const container = document.getElementById('recommendationsContainer');
+    if (!container) return;
+    
+    // Remove any existing feasibility report
+    const existingReport = container.querySelector('.feasibility-report');
+    if (existingReport) {
+        existingReport.remove();
+    }
+    
+    const results = feasibility.course_semester_results;
+    const summary = feasibility.summary;
+    
+    // Create feasibility report
+    const reportDiv = document.createElement('div');
+    reportDiv.className = 'feasibility-report';
+    reportDiv.style.cssText = 'margin-top: 16px; background: #fff3cd; border: 1px solid #ffc107; border-radius: 8px; padding: 16px;';
+    
+    let reportHTML = `
+        <h4 style="margin: 0 0 12px 0; color: #856404; font-size: 16px;">
+            <i class="fas fa-exclamation-triangle"></i> Feasibility Analysis
+        </h4>
+        <p style="margin: 0 0 12px 0; color: #856404;">
+            <strong>Total Course-Semesters:</strong> ${summary.total_course_semesters} | 
+            <strong>Total Units:</strong> ${summary.total_units} | 
+            <strong>Total Students:</strong> ${summary.total_students}
+        </p>
+        <p style="margin: 0 0 12px 0; color: #856404;">
+            <strong>Available Slots/Week:</strong> ${summary.available_slots_per_week} | 
+            <strong>Hall Capacity:</strong> ${summary.hall_capacity} | 
+            <strong>Lecturer Capacity:</strong> ${summary.lecturer_capacity}
+        </p>
+        <table style="width: 100%; border-collapse: collapse; margin-top: 12px;">
+            <thead>
+                <tr style="background: #fff3cd; border-bottom: 2px solid #ffc107;">
+                    <th style="padding: 8px; text-align: left; font-weight: 600;">Course</th>
+                    <th style="padding: 8px; text-align: center; font-weight: 600;">Semester</th>
+                    <th style="padding: 8px; text-align: center; font-weight: 600;">Units</th>
+                    <th style="padding: 8px; text-align: center; font-weight: 600;">Available Slots</th>
+                    <th style="padding: 8px; text-align: center; font-weight: 600;">Status</th>
+                    <th style="padding: 8px; text-align: center; font-weight: 600;">Bottleneck</th>
+                </tr>
+            </thead>
+            <tbody>
+    `;
+    
+    for (const [key, result] of Object.entries(results)) {
+        const statusColor = result.feasible ? '#155724' : '#721c24';
+        const statusBg = result.feasible ? '#d4edda' : '#f8d7da';
+        const statusIcon = result.feasible ? 'fa-check-circle' : 'fa-times-circle';
+        const statusText = result.feasible ? 'Feasible' : 'Not Feasible';
+        
+        reportHTML += `
+            <tr style="border-bottom: 1px solid #ffc107;">
+                <td style="padding: 8px;">${result.course_name}</td>
+                <td style="padding: 8px; text-align: center;">Semester ${result.semester}</td>
+                <td style="padding: 8px; text-align: center; font-weight: 600;">${result.total_units}</td>
+                <td style="padding: 8px; text-align: center;">${result.available_slots}</td>
+                <td style="padding: 8px; text-align: center;">
+                    <span style="background: ${statusBg}; color: ${statusColor}; padding: 4px 8px; border-radius: 4px; font-size: 12px;">
+                        <i class="fas ${statusIcon}"></i> ${statusText}
+                    </span>
+                </td>
+                <td style="padding: 8px; text-align: center;">
+                    ${result.bottleneck ? `<span style="color: #721c24;">${result.bottleneck} (deficit: ${result.deficit})</span>` : '-'}
+                </td>
+            </tr>
+        `;
+    }
+    
+    reportHTML += `
+            </tbody>
+        </table>
+    `;
+    
+    reportDiv.innerHTML = reportHTML;
+    container.appendChild(reportDiv);
+}
+
+// Update summary display
+function updateSummaryDisplay(data) {
+    const container = document.getElementById('summaryContainer');
+    const totalUnits = document.getElementById('totalUnitsCount');
+    const assignedUnits = document.getElementById('assignedUnitsCount');
+    const failedUnits = document.getElementById('failedUnitsCount');
+    
+    if (data.total_units_to_assign !== undefined) {
+        container.style.display = 'block';
+        totalUnits.textContent = data.total_units_to_assign;
+        assignedUnits.textContent = data.total_units_assigned || 0;
+        failedUnits.textContent = data.total_units_failed || 0;
+    }
+}
+
+// Display failed units
+function displayFailedUnits(failedUnits) {
+    const container = document.getElementById('failedUnitsContainer');
+    const grid = document.getElementById('failedUnitsGrid');
+    const headerCount = document.getElementById('failedUnitsHeaderCount');
+    
+    if (!failedUnits || failedUnits.length === 0) {
+        hideFailedUnits();
+        return;
+    }
+    
+    container.style.display = 'block';
+    headerCount.textContent = `(${failedUnits.length})`;
+    
+    let html = '';
+    for (const unit of failedUnits) {
+        // Build tooltip with all info
+        const tooltip = `${unit.unit_code} - ${unit.unit_name || 'N/A'}\n` +
+                      `Course: ${unit.course_name}\n` +
+                      `Semester: ${unit.semester}\n` +
+                      `Reason: ${unit.reason || 'Failed to assign'}`;
+        html += `
+            <div class="failed-unit-card" 
+                style="background: #f8d7da; border: 1px solid #dc3545; border-radius: 4px; padding: 6px 8px; min-height: 32px; display: flex; align-items: center; justify-content: center; cursor: default;"
+                title="${tooltip}">
+                <i class="fas fa-times-circle" style="color: #dc3545; margin-right: 6px; font-size: 12px;"></i>
+                <strong style="color: #721c24; font-size: 11px;">${unit.unit_code}</strong>
+            </div>
+        `;
+    }
+    
+    grid.innerHTML = html;
+}
+
+// Hide failed units container
+function hideFailedUnits() {
+    const container = document.getElementById('failedUnitsContainer');
+    container.style.display = 'none';
+}
+
+// Show spinner overlay
+function showSpinner() {
+    let spinner = document.getElementById('generationSpinner');
+    if (!spinner) {
+        spinner = document.createElement('div');
+        spinner.id = 'generationSpinner';
+        spinner.style.cssText = 'position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 9999; display: flex; align-items: center; justify-content: center;';
+        spinner.innerHTML = `
+            <div style="background: white; padding: 30px; border-radius: 8px; text-align: center; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+                <i class="fas fa-spinner fa-spin" style="font-size: 48px; color: var(--primary-color); margin-bottom: 16px;"></i>
+                <div style="font-size: 18px; font-weight: 600; color: var(--text-primary);">Generating Timetable...</div>
+                <div style="font-size: 14px; color: var(--text-secondary); margin-top: 8px;">Please wait while we assign units to time slots</div>
+            </div>
+        `;
+        document.body.appendChild(spinner);
+    } else {
+        spinner.style.display = 'flex';
+    }
+}
+
+// Hide spinner overlay
+function hideSpinner() {
+    const spinner = document.getElementById('generationSpinner');
+    if (spinner) {
+        spinner.style.display = 'none';
+    }
+}
+
 function showRecommendations(messages, type) {
     const container = document.getElementById('recommendationsContainer');
+    if (!container) {
+        console.error('Recommendations container not found!');
+        return;
+    }
+    
     container.style.display = 'block';
     
-    const alertClass = type === 'success' ? 'alert-success' : type === 'error' ? 'alert-danger' : 'alert-info';
-    const icon = type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-info-circle';
+    const alertClass = type === 'success' ? 'alert-success' : type === 'error' ? 'alert-danger' : type === 'warning' ? 'alert-warning' : 'alert-info';
+    const icon = type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : type === 'warning' ? 'fa-exclamation-triangle' : 'fa-info-circle';
     
-    container.innerHTML = `<div class="alert ${alertClass}" style="padding: 12px; border-radius: 4px; border-left: 4px solid;">
-        <i class="fas ${icon}"></i> ${messages.join('<br>')}
+    // Format messages - ensure each is on a new line
+    const formattedMessages = Array.isArray(messages) ? messages : [messages];
+    const messageHTML = formattedMessages.map(msg => {
+        // Escape HTML but preserve line breaks
+        const safeMsg = String(msg).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return safeMsg;
+    }).join('<br>');
+    
+    container.innerHTML = `<div class="alert ${alertClass}" style="padding: 12px; border-radius: 4px; border-left: 4px solid; white-space: pre-wrap;">
+        <i class="fas ${icon}"></i> <strong>${type === 'error' ? 'Error' : type === 'warning' ? 'Warning' : type === 'success' ? 'Success' : 'Info'}:</strong><br>
+        ${messageHTML}
     </div>`;
     
-    // Auto-hide after 10 seconds for success
-    if (type === 'success') {
+    // Scroll to recommendations container
+    container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    
+    // Auto-hide after 10 seconds for success/warning, but keep errors visible
+    if (type === 'success' || type === 'warning') {
         setTimeout(() => {
             container.style.display = 'none';
         }, 10000);
@@ -769,6 +1232,30 @@ function showRecommendations(messages, type) {
     background: #d1ecf1;
     border-left-color: #17a2b8;
     color: #0c5460;
+}
+
+.alert-warning {
+    background: #fff3cd;
+    border-left-color: #ffc107;
+    color: #856404;
+}
+
+.assigned-slot {
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.assigned-slot:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+
+.failed-unit-card {
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.failed-unit-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 2px 6px rgba(220,53,69,0.3);
 }
 </style>
 {% endblock %}

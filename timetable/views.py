@@ -13,6 +13,10 @@ from .forms import TimetableDayForm, TimeSlotForm, ClassroomForm
 from .services.generator import generate_timetable as generate_timetable_service
 from .services.validation import validate_timetable_run
 from django.utils.text import slugify
+import logging
+import json
+
+logger = logging.getLogger(__name__)
 
 
 def get_college_from_slug(college_slug):
@@ -324,19 +328,64 @@ def generate_timetable(request, college_slug=None):
             # Generate timetable using the service
             result = generate_timetable_service(timetable_run)
             
-            if result['success']:
-                return JsonResponse({
-                    'success': True,
-                    'message': result['message'],
-                    'run_id': timetable_run.id
-                })
-            else:
+            try:
+                if result['success']:
+                    response_data = {
+                        'success': True,
+                        'message': result['message'],
+                        'run_id': timetable_run.id,
+                        'entries_created': result.get('entries_created', 0),
+                        'total_units_to_assign': result.get('total_units_to_assign', 0),
+                        'total_units_assigned': result.get('total_units_assigned', 0),
+                        'total_units_failed': result.get('total_units_failed', 0),
+                        'timetable_grid': result.get('timetable_grid', {}),
+                        'failed_units': result.get('failed_units', [])
+                    }
+                    
+                    # Add course-semester summary if available
+                    if 'course_semester_summary' in result:
+                        response_data['course_semester_summary'] = result['course_semester_summary']
+                        response_data['summary_messages'] = result.get('summary_messages', [])
+                    
+                    # Add feasibility data if available - convert tuple keys to strings
+                    if 'feasibility' in result:
+                        response_data['feasibility'] = serialize_feasibility_data(result['feasibility'])
+                    
+                    # Validate JSON serializability before returning
+                    json.dumps(response_data)  # This will raise TypeError if not serializable
+                    
+                    return JsonResponse(response_data)
+                else:
+                    response_data = {
+                        'success': False,
+                        'message': result['message'],
+                        'errors': result.get('errors', []),
+                        'recommendations': result.get('recommendations', [])
+                    }
+                    
+                    # Add feasibility data if available (for failed validations) - convert tuple keys to strings
+                    if 'feasibility' in result:
+                        response_data['feasibility'] = serialize_feasibility_data(result['feasibility'])
+                    
+                    # Validate JSON serializability before returning
+                    json.dumps(response_data)  # This will raise TypeError if not serializable
+                    
+                    return JsonResponse(response_data)
+            except (TypeError, ValueError) as e:
+                # Log the error with details about non-serializable data
+                logger.error(f"JSON serialization error in timetable generation: {str(e)}")
+                logger.error(f"Result keys: {list(result.keys()) if isinstance(result, dict) else 'Not a dict'}")
+                
+                # Return a safe error response
                 return JsonResponse({
                     'success': False,
-                    'message': result['message'],
-                    'errors': result.get('errors', []),
-                    'recommendations': result.get('recommendations', [])
-                })
+                    'message': 'Timetable generation completed but encountered a serialization error.',
+                    'errors': [f'Data serialization error: {str(e)}. Please check server logs.'],
+                    'recommendations': [
+                        'The timetable may have been generated successfully. Please check the timetable runs list.',
+                        'If the error persists, contact the system administrator.'
+                    ]
+                }, status=500)
         
         return JsonResponse({'success': False, 'message': 'Invalid action'}, status=400)
     
@@ -571,6 +620,38 @@ def delete_timetable(request, college_slug=None, timetable_id=None):
     
     messages.success(request, 'Timetable deleted successfully.')
     return redirect('timetable:upload_timetable')
+
+
+def serialize_feasibility_data(feasibility):
+    """
+    Convert feasibility data with tuple keys to JSON-serializable format.
+    
+    Args:
+        feasibility: dict with 'course_semester_results' containing tuple keys
+    
+    Returns:
+        dict: JSON-serializable feasibility data with string keys
+    """
+    if not feasibility or 'course_semester_results' not in feasibility:
+        return feasibility
+    
+    serialized = {
+        'feasible': feasibility.get('feasible', False),
+        'course_semester_results': {},
+        'summary': feasibility.get('summary', {})
+    }
+    
+    # Convert tuple keys to string keys: (course_id, semester) -> "course_id_semester"
+    for key, value in feasibility['course_semester_results'].items():
+        if isinstance(key, tuple):
+            # Convert tuple to string key
+            string_key = f"{key[0]}_{key[1]}"
+        else:
+            string_key = str(key)
+        
+        serialized['course_semester_results'][string_key] = value
+    
+    return serialized
 
 
 def build_timetable_table(timetable_run):
@@ -994,6 +1075,80 @@ def get_grid_data(request, run_id):
             'all_lecturers': grid_data['all_lecturers'],
             'status': timetable_run.status,
         }
+        
+        return JsonResponse({
+            'success': True,
+            'data': serialized
+        })
+    
+    except TimetableRun.DoesNotExist:
+        return JsonResponse({'success': False, 'error': 'Timetable run not found'}, status=404)
+    except Exception as e:
+        return JsonResponse({'success': False, 'error': str(e)}, status=500)
+
+
+@login_required
+@verify_college_access
+def get_table_data(request, run_id):
+    """API endpoint to get table data (days × time slots) for a timetable run"""
+    from django.http import JsonResponse
+    from django.core.serializers.json import DjangoJSONEncoder
+    import json
+    
+    try:
+        timetable_run = TimetableRun.objects.select_related('college').get(id=run_id)
+        college = request.verified_college if hasattr(request, 'verified_college') else request.user.college
+        
+        if timetable_run.college.id != college.id:
+            return JsonResponse({'success': False, 'error': 'Access denied'}, status=403)
+        
+        table_data = build_timetable_table(timetable_run)
+        
+        # Serialize for JSON - convert model instances to dicts
+        serialized = {
+            'days': [{'id': d.id, 'name': d.name} for d in table_data['days']],
+            'time_slots': [{'id': ts.id, 'start_time': ts.start_time.strftime('%H:%M'), 'end_time': ts.end_time.strftime('%H:%M')} for ts in table_data['time_slots']],
+            'table_rows': []
+        }
+        
+        for row in table_data['table_rows']:
+            serialized_row = {
+                'time_slot': {
+                    'id': row['time_slot'].id,
+                    'start_time': row['time_slot'].start_time.strftime('%H:%M:%S'),
+                    'end_time': row['time_slot'].end_time.strftime('%H:%M:%S')
+                },
+                'day_entries': []
+            }
+            
+            for entry in row['day_entries']:
+                if entry:
+                    serialized_row['day_entries'].append({
+                        'id': entry.id,
+                        'unit': {
+                            'id': entry.unit.id,
+                            'code': entry.unit.code,
+                            'name': entry.unit.name
+                        },
+                        'course': {
+                            'id': entry.course.id,
+                            'name': entry.course.name
+                        },
+                        'lecturer': {
+                            'id': entry.lecturer.id if entry.lecturer else None,
+                            'get_full_name': entry.lecturer.get_full_name() if entry.lecturer else 'TBA'
+                        },
+                        'classroom': {
+                            'id': entry.classroom.id if entry.classroom else None,
+                            'name': entry.classroom.name if entry.classroom else 'TBA'
+                        }
+                    })
+                else:
+                    serialized_row['day_entries'].append(None)
+            
+            serialized['table_rows'].append(serialized_row)
+        
+        serialized['status'] = timetable_run.status
         
         return JsonResponse({
             'success': True,
