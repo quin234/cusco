@@ -694,3 +694,187 @@ Here is a **simple, clear prompt** you can use for the timetable generation logi
 
 ---
 
+
+### **Prompt**
+
+> Update the timetable grid so that **hovering over any single unit slot** displays a **tooltip** with the following information:
+>
+> 1. **Unit name**
+> 2. **Course code**
+> 3. **Semester**
+> 4. **Lecturer assigned to the unit**
+>
+> The tooltip should:
+>
+> * Appear on **hover only**
+> * Be positioned clearly near the unit slot
+> * Use a clean, readable layout
+> * Pull all values dynamically from backend data
+>
+> Keep the implementation simple and consistent with the existing UI design.
+
+
+---
+
+**Prompt: Improve Failed Units Section in Timetable Dashboard**
+
+Update the **Failed Units** section at the bottom of the timetable dashboard as follows:
+
+### Layout
+
+* Split the failed section into **two side-by-side columns**.
+* Each column must be **independently scrollable**.
+* Keep the overall dashboard compact and aligned with the existing dark theme.
+
+### Column 1: Excluded Before Generation
+
+Display unit cards for **all units that never entered the timetable generation algorithm**.
+
+**Reasons include (but not limited to):**
+
+* No active students in the unit’s course/year/semester
+* No assigned course
+* No assigned lecturer
+* Year/semester mismatch with academic settings
+
+### Column 2: Failed After Generation Started
+
+Display unit cards for **units that entered the generation algorithm but were not placed**.
+
+**Reasons include (but not limited to):**
+
+* No available time slots
+* Teacher conflicts
+* Classroom conflicts
+* Slot collisions with shared units
+
+### Unit Cards
+
+* Display **unit code only** on the card.
+* Card size should be small and uniform.
+
+### Tooltip (on hover)
+
+Show:
+
+* Failure category (Excluded / Generated-but-Unplaced)
+* Exact reason(s) the unit failed
+* Criteria that were not met
+
+### Constraints
+
+* Do not show unit name or extra text on the card.
+* Scrolling one column must not affect the other.
+
+
+---
+
+**Prompt: Enforce Timetable Generation Rules**
+
+
+1. **Course Rule**
+
+   * A single course **cannot have more than one unit scheduled in the same time slot**.
+   * Units from the same course must be distributed across different slots.
+
+2. **Classroom Rule**
+
+   * A classroom **cannot host more than one unit at the same time**.
+   * Prevent double-booking of classrooms.
+
+3. **Teacher Rule** 
+
+   * A lecturer cannot be assigned two units at the same time.
+
+4. **Conflict Handling**
+
+   * Units that cannot be scheduled due to conflicts must be added to the **Failed After Generation Started** section.
+   * Include the **reason** for failure (e.g., "Classroom conflict", "Course conflict", "Teacher conflict") in the tooltip.
+
+5. **Validation**
+
+   * After generation, check:
+
+     * No course has overlapping units.
+     * No classroom is double-booked.
+     * All units either placed in the timetable or listed in the failed section.
+
+**Expected Result**
+
+* Timetable grid contains only valid placements.
+* Failed section accurately lists all units that could not be placed due to rule violations.
+* Counts of units in grid + failed section = total eligible units.
+ ensure to display a tooltip for all failed units before or after generation to display the reason for the failure
+---
+
+---
+
+**Prompt: Timetable Year and Semester Handling**
+
+1. **Dropdown Behavior**
+
+   * Include **Year** and **Semester** dropdowns when creating or editing a timetable.
+   * These dropdowns are used **only to save the selected year and semester** to the database for future reference.
+   * **Do not use these dropdowns to filter units, courses, or students** during timetable generation.
+
+2. **Default Values**
+
+   * When creating a new timetable:
+
+     * Default **Year** and **Semester** to the college’s **current academic year and semester** as defined in the settings.
+     * Prevent creation of timetables for future years/semesters beyond the current settings.
+
+3. **On-Load Display**
+
+   * On loading the timetable dashboard:
+
+     * Display the **latest available timetable** in the database (latest year and semester).
+     * Ensure the grid and failed sections reflect this timetable.
+
+4. **User Feedback**
+
+   * Use **toast notifications** for success/failure messages:
+
+     * Successful timetable save
+     * Any validation errors (e.g., no units selected)
+   * **Do not use JavaScript confirmation dialogs**.
+
+5. **Expected Result**
+
+   * Saved timetables have their year/semester recorded.
+   * Timetable generation does **not** use year/semester for filtering units.
+   * Latest timetable automatically displays on dashboard load.
+   * Feedback is non-blocking and uses toasts.
+
+---
+
+
+
+**Prompt: Update Failed Units Section Layout**
+
+1. **Remove Header**
+
+   * Remove the text header “Failed Units” to save space.
+
+2. **Move Section Up**
+
+   * Move the **failed units section** closer to the timetable grid while maintaining layout integrity.
+   * Ensure it does **not overlap or deform** the timetable grid.
+
+3. **Adjustable Height**
+
+   * Make the section **resizable vertically** (up/down) by the user.
+   * Resizing should **not affect the timetable grid’s size or structure**.
+
+4. **Failed Categories**
+
+   * Keep the **two columns**:
+
+     * Excluded Before Generation
+     * Failed After Generation Started
+   * Each column should remain **scrollable independently**.
+
+5. **Display Counts**
+
+   * Show the **total failed units count** after the text Excluded Before Generation and Failed After Generation Started
+

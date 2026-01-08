@@ -352,13 +352,25 @@
 
         .timetable-grid-wrapper {
             flex: 1;
-            overflow: auto;
+            overflow: visible;
             background: var(--bg-card);
             border: 1px solid var(--border-color);
             border-radius: 6px;
             padding: 6px;
             min-height: 0;
             position: relative;
+        }
+
+        .timetable-grid-wrapper-inner {
+            overflow: auto;
+            height: 100%;
+            width: 100%;
+        }
+        
+        .timetable-grid-wrapper-inner {
+            overflow: auto;
+            height: 100%;
+            width: 100%;
         }
 
         .timetable-grid {
@@ -440,6 +452,12 @@
         .timetable-cell {
             font-size: 8px;
             color: var(--text-primary);
+            position: relative;
+            cursor: pointer;
+        }
+
+        .timetable-cell:hover {
+            background: var(--bg-card-hover);
         }
 
         .time-slot-header {
@@ -449,69 +467,143 @@
         }
 
         /* Tooltip Styles */
-        .timetable-cell {
-            position: relative;
-            cursor: pointer;
-        }
-
-        .timetable-cell:hover {
-            background: var(--bg-card-hover);
-        }
-
         .cell-tooltip {
-            position: absolute;
-            bottom: 100%;
-            left: 50%;
-            transform: translateX(-50%);
+            position: fixed;
             background: var(--bg-card);
             border: 1px solid var(--border-color);
             border-radius: 6px;
             padding: 8px 12px;
-            font-size: 11px;
-            white-space: nowrap;
-            z-index: 1000;
+            font-size: 9px;
+            white-space: normal;
+            z-index: 10000;
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
             display: none;
-            margin-bottom: 4px;
+            min-width: 150px;
+            max-width: 250px;
+            pointer-events: none;
         }
 
         .timetable-cell:hover .cell-tooltip {
-            display: block;
+            display: block !important;
+        }
+        
+        /* Ensure tooltip is not clipped */
+        .timetable-grid {
+            position: relative;
+        }
+        
+        .timetable-grid td {
+            overflow: visible !important;
         }
 
         .tooltip-item {
-            margin: 4px 0;
+            margin: 6px 0;
             color: var(--text-primary);
+            line-height: 1.5;
+        }
+
+        .tooltip-item:first-child {
+            margin-top: 0;
+        }
+
+        .tooltip-item:last-child {
+            margin-bottom: 0;
         }
 
         .tooltip-label {
             color: var(--text-muted);
             font-weight: 600;
+            margin-right: 6px;
         }
 
         /* Failed Units Container */
         .failed-units-container {
-            height: 100px;
-            padding: 10px 12px;
+            height: 120px;
+            min-height: 80px;
+            max-height: 300px;
+            padding: 8px 12px;
             background: var(--bg-card);
             border-top: 1px solid var(--border-color);
             overflow: hidden;
             flex-shrink: 0;
+            position: relative;
+            resize: vertical;
+            cursor: ns-resize;
         }
 
-        .failed-units-title {
-            font-size: 11px;
+        .failed-units-resize-handle {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: var(--border-color);
+            cursor: ns-resize;
+            z-index: 10;
+            transition: background 0.2s;
+        }
+
+        .failed-units-resize-handle:hover {
+            background: var(--text-muted);
+        }
+
+        .failed-units-columns {
+            display: flex;
+            gap: 12px;
+            height: calc(100% - 20px);
+            margin-top: 8px;
+        }
+
+        .failed-units-column {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        .failed-units-column-title {
+            font-size: 10px;
             font-weight: 600;
-            color: var(--text-primary);
+            color: var(--text-muted);
             margin-bottom: 6px;
+            text-transform: uppercase;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .failed-units-count {
+            color: var(--text-secondary);
+            font-weight: 400;
+            font-size: 9px;
         }
 
         .failed-units-grid {
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(50px, 1fr));
             gap: 4px;
-            height: calc(100% - 24px);
-            overflow: hidden;
+            overflow-y: auto;
+            overflow-x: hidden;
+            flex: 1;
+            padding-right: 4px;
+        }
+
+        .failed-units-grid::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        .failed-units-grid::-webkit-scrollbar-track {
+            background: var(--bg-card-hover);
+            border-radius: 2px;
+        }
+
+        .failed-units-grid::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 2px;
+        }
+
+        .failed-units-grid::-webkit-scrollbar-thumb:hover {
+            background: var(--text-muted);
         }
 
         .failed-unit-card {
@@ -536,25 +628,26 @@
         }
 
         .failed-unit-tooltip {
-            position: absolute;
-            bottom: 100%;
-            left: 50%;
-            transform: translateX(-50%);
+            position: fixed;
             background: var(--bg-card);
             border: 1px solid var(--border-color);
             border-radius: 6px;
             padding: 8px 12px;
             font-size: 10px;
-            white-space: nowrap;
-            z-index: 1000;
+            white-space: normal;
+            z-index: 10000;
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
             display: none;
-            margin-bottom: 4px;
+            opacity: 0;
+            transition: opacity 0.2s ease-in-out;
             min-width: 150px;
+            max-width: 250px;
+            pointer-events: none;
         }
 
-        .failed-unit-card:hover .failed-unit-tooltip {
+        .failed-unit-tooltip.show {
             display: block;
+            opacity: 1;
         }
 
         .failed-unit-tooltip-item {
@@ -571,6 +664,103 @@
             color: var(--danger-light);
             font-weight: 600;
             margin-top: 4px;
+        }
+
+        /* Toast Notifications */
+        .toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 10001;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            pointer-events: none;
+        }
+
+        .toast {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 12px 16px;
+            min-width: 300px;
+            max-width: 400px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            pointer-events: auto;
+            opacity: 0;
+            transform: translateX(100%);
+            transition: opacity 0.3s ease-out, transform 0.3s ease-out;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        .toast.success {
+            border-left: 4px solid #10b981;
+        }
+
+        .toast.error {
+            border-left: 4px solid #ef4444;
+        }
+
+        .toast.warning {
+            border-left: 4px solid #f59e0b;
+        }
+
+        .toast.info {
+            border-left: 4px solid #3b82f6;
+        }
+
+        .toast-icon {
+            font-size: 20px;
+            flex-shrink: 0;
+        }
+
+        .toast.success .toast-icon {
+            color: #10b981;
+        }
+
+        .toast.error .toast-icon {
+            color: #ef4444;
+        }
+
+        .toast.warning .toast-icon {
+            color: #f59e0b;
+        }
+
+        .toast.info .toast-icon {
+            color: #3b82f6;
+        }
+
+        .toast-content {
+            flex: 1;
+            font-size: 13px;
+            color: var(--text-primary);
+            line-height: 1.4;
+        }
+
+        .toast-close {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 18px;
+            padding: 0;
+            width: 20px;
+            height: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .toast-close:hover {
+            color: var(--text-primary);
         }
 
         /* Floating Dialog Card */
@@ -761,6 +951,8 @@
     </style>
 </head>
 <body>
+    <!-- Toast Container -->
+    <div class="toast-container" id="toastContainer"></div>
     <!-- Top Navigation Bar -->
     <nav class="time-navbar">
         <div class="time-navbar-left">
@@ -839,10 +1031,27 @@
         </div>
 
         <!-- Failed Units Container -->
-        <div class="failed-units-container">
-            <div class="failed-units-title">Failed Units</div>
-            <div class="failed-units-grid" id="failedUnitsGrid">
-                <!-- Failed unit cards will be dynamically generated -->
+        <div class="failed-units-container" id="failedUnitsContainer">
+            <div class="failed-units-resize-handle" id="failedUnitsResizeHandle"></div>
+            <div class="failed-units-columns">
+                <div class="failed-units-column">
+                    <div class="failed-units-column-title">
+                        <span>Excluded Before Generation</span>
+                        <span class="failed-units-count" id="excludedUnitsCount">(0)</span>
+                    </div>
+                    <div class="failed-units-grid" id="excludedUnitsGrid">
+                        <!-- Excluded unit cards will be dynamically generated -->
+                    </div>
+                </div>
+                <div class="failed-units-column">
+                    <div class="failed-units-column-title">
+                        <span>Failed After Generation Started</span>
+                        <span class="failed-units-count" id="failedUnitsCount">(0)</span>
+                    </div>
+                    <div class="failed-units-grid" id="failedUnitsGrid">
+                        <!-- Failed unit cards will be dynamically generated -->
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -996,6 +1205,7 @@
             
             generatedTimetable = data.timetable || null;
             failedUnitsList = data.failed_units || [];
+            excludedUnitsList = data.excluded_units || [];
             
             updateTimetableHeaders();
             updateTimetableGrid();
@@ -1008,6 +1218,7 @@
             loadTimetableFromBackend({
                 timetable: timetableData.timetable,
                 failed_units: timetableData.failedUnits || [],
+                excluded_units: timetableData.excludedUnits || [],
                 status: timetableData.status || 'draft',
                 timetable_id: timetableData.timetableId || null,
                 days: timetableData.days,
@@ -1019,6 +1230,7 @@
         function clearTimetable() {
             generatedTimetable = null;
             failedUnitsList = [];
+            excludedUnitsList = [];
             timetableState.timetableData = null;
             timetableState.failedUnits = [];
             timetableState.status = null;
@@ -1092,22 +1304,21 @@
                     loadTimetableFromBackend({
                         timetable: data.timetable,
                         failed_units: data.failed_units || [],
+                        excluded_units: data.excluded_units || [],
                         status: 'draft',
                         timetable_id: data.timetable_id,
                         days: data.days,
                         time_slots: data.time_slots
                     });
                     
-                    // Show success message
-                    const message = `Draft timetable generated successfully!\n` +
-                        `${data.assigned_units || 0} units assigned\n` +
-                        `${data.failed_units?.length || 0} units failed`;
-                    alert(message);
+                    // Show success message via toast
+                    const message = `Draft timetable generated successfully! ${data.assigned_units || 0} units assigned, ${data.failed_units?.length || 0} units failed.`;
+                    showToast(message, 'success');
                 } else {
-                    alert(`Error: ${data.error || 'Failed to generate timetable'}`);
+                    showToast(`Error: ${data.error || 'Failed to generate timetable'}`, 'error');
                 }
             } catch (error) {
-                alert(`Error: ${error.message}`);
+                showToast(`Error: ${error.message}`, 'error');
             } finally {
                 generateBtn.disabled = false;
                 generateBtn.innerHTML = '<i class="fas fa-plus"></i> <span>GENERATE NEW</span>';
@@ -1121,10 +1332,8 @@
                 return;
             }
             
-            // Confirm publish action
-            if (!confirm('Are you sure you want to publish this timetable? Published timetables cannot be edited.')) {
-                return;
-            }
+            // Show warning toast for publish action (non-blocking)
+            showToast('Publishing timetable... Published timetables cannot be edited.', 'warning', 3000);
             
             // Disable button and show loading
             publishBtn.disabled = true;
@@ -1150,12 +1359,12 @@
                 if (data.success) {
                     timetableState.status = 'published';
                     updateTimetableStatus();
-                    alert('Timetable published successfully!');
+                    showToast('Timetable published successfully!', 'success');
                 } else {
-                    alert(`Error: ${data.error || 'Failed to publish timetable'}`);
+                    showToast(`Error: ${data.error || 'Failed to publish timetable'}`, 'error');
                 }
             } catch (error) {
-                alert(`Error: ${error.message}`);
+                showToast(`Error: ${error.message}`, 'error');
             } finally {
                 publishBtn.disabled = false;
                 publishBtn.innerHTML = originalContent;
@@ -1362,6 +1571,18 @@
                                 const tooltip = document.createElement('div');
                                 tooltip.className = 'cell-tooltip';
                                 
+                                // Position tooltip on hover
+                                td.addEventListener('mouseenter', function(e) {
+                                    const rect = td.getBoundingClientRect();
+                                    tooltip.style.left = (rect.left + rect.width / 2) + 'px';
+                                    tooltip.style.top = (rect.top - 10) + 'px';
+                                    tooltip.style.transform = 'translate(-50%, -100%)';
+                                });
+                                
+                                td.addEventListener('mouseleave', function() {
+                                    tooltip.style.display = 'none';
+                                });
+                                
                                 // Group entries by unit to show all course codes
                                 const unitGroups = {};
                                 matchingEntries.forEach(entry => {
@@ -1384,19 +1605,43 @@
                                 });
                                 
                                 // Create tooltip items for each unit
-                                Object.values(unitGroups).forEach(unitInfo => {
+                                Object.values(unitGroups).forEach((unitInfo, index) => {
+                                    // Add separator between multiple units
+                                    if (index > 0) {
+                                        const separator = document.createElement('div');
+                                        separator.style.height = '1px';
+                                        separator.style.background = 'var(--border-color)';
+                                        separator.style.margin = '8px 0';
+                                        tooltip.appendChild(separator);
+                                    }
+                                    
                                     const tooltipItem = document.createElement('div');
                                     tooltipItem.className = 'tooltip-item';
                                     const courseCodesList = Array.from(unitInfo.course_codes).join(', ');
                                     tooltipItem.innerHTML = `
-                                        <div><span class="tooltip-label">Unit:</span> ${unitInfo.unit_name}</div>
-                                        <div><span class="tooltip-label">Course:</span> ${courseCodesList}</div>
-                                        <div><span class="tooltip-label">Lecturer:</span> ${unitInfo.teacher_username}</div>
-                                        <div><span class="tooltip-label">Semester:</span> ${unitInfo.semester}</div>
+                                        <div style="margin-bottom: 4px;"><span class="tooltip-label">Unit:</span> ${unitInfo.unit_name || unitInfo.unit_code || 'N/A'}</div>
+                                        <div style="margin-bottom: 4px;"><span class="tooltip-label">Course Code:</span> ${courseCodesList || 'N/A'}</div>
+                                        <div style="margin-bottom: 4px;"><span class="tooltip-label">Lecturer:</span> ${unitInfo.teacher_username || 'N/A'}</div>
+                                        <div><span class="tooltip-label">Semester:</span> ${unitInfo.semester || 'N/A'}</div>
                                     `;
                                     tooltip.appendChild(tooltipItem);
                                 });
-                                td.appendChild(tooltip);
+                                
+                                // Append tooltip to body for fixed positioning
+                                document.body.appendChild(tooltip);
+                                
+                                // Position and show tooltip on hover
+                                td.addEventListener('mouseenter', function(e) {
+                                    const rect = td.getBoundingClientRect();
+                                    tooltip.style.left = (rect.left + rect.width / 2) + 'px';
+                                    tooltip.style.top = (rect.top - 10) + 'px';
+                                    tooltip.style.transform = 'translate(-50%, -100%)';
+                                    tooltip.style.display = 'block';
+                                });
+                                
+                                td.addEventListener('mouseleave', function() {
+                                    tooltip.style.display = 'none';
+                                });
                             }
                             
                             tr.appendChild(td);
@@ -1438,9 +1683,9 @@
                 } else {
                     // Show empty grid with row headers
                     rows.forEach(row => {
-                        const tr = document.createElement('tr');
-                        
-                        // Row header
+                const tr = document.createElement('tr');
+                
+                // Row header
                         const rowHeader = document.createElement('td');
                         rowHeader.textContent = row;
                         tr.appendChild(rowHeader);
@@ -1448,68 +1693,122 @@
                         // Empty cells for time slots
                         currentDays.forEach((day, dayIndex) => {
                             currentTimeSlots.forEach((time, timeIndex) => {
-                                const td = document.createElement('td');
+                    const td = document.createElement('td');
                                 td.textContent = '';
-                                td.className = 'timetable-cell';
+                    td.className = 'timetable-cell';
                                 // Add day-separator class to first time slot of each day
                                 if (timeIndex === 0) {
                                     td.classList.add('day-separator');
                                 }
-                                tr.appendChild(td);
+                    tr.appendChild(td);
                             });
-                        });
-                        
-                        tbody.appendChild(tr);
-                    });
+                });
+                
+                tbody.appendChild(tr);
+            });
                 }
             }
         }
 
-        // Update Failed Units
-        function updateFailedUnits() {
-            const grid = document.getElementById('failedUnitsGrid');
-            grid.innerHTML = '';
+        // Helper function to create a failed unit card
+        function createFailedUnitCard(unit, category) {
+            const card = document.createElement('div');
+            card.className = 'failed-unit-card';
+            card.textContent = unit.unit_code || unit;
             
-            // Use failed units from generation if available, otherwise show empty
-            const unitsToDisplay = failedUnitsList.length > 0 ? failedUnitsList : [];
+            // Add tooltip with detailed info
+            const tooltip = document.createElement('div');
+            tooltip.className = 'failed-unit-tooltip';
             
-            unitsToDisplay.forEach(unit => {
-                const card = document.createElement('div');
-                card.className = 'failed-unit-card';
-                card.textContent = unit.unit_code || unit;
-                
-                // Add tooltip if we have detailed info
-                if (unit.reason || unit.unit_name || unit.teacher_name || unit.course_name) {
-                    const tooltip = document.createElement('div');
-                    tooltip.className = 'failed-unit-tooltip';
-                    
-                    let tooltipContent = '';
-                    if (unit.unit_name) {
-                        tooltipContent += `<div class="failed-unit-tooltip-item"><span class="failed-unit-tooltip-label">Unit:</span> ${unit.unit_code} - ${unit.unit_name}</div>`;
-                    } else {
-                        tooltipContent += `<div class="failed-unit-tooltip-item"><span class="failed-unit-tooltip-label">Unit:</span> ${unit.unit_code}</div>`;
-                    }
-                    
-                    if (unit.teacher_name) {
-                        tooltipContent += `<div class="failed-unit-tooltip-item"><span class="failed-unit-tooltip-label">Teacher:</span> ${unit.teacher_name}</div>`;
-                    }
-                    
-                    if (unit.course_name) {
-                        tooltipContent += `<div class="failed-unit-tooltip-item"><span class="failed-unit-tooltip-label">Course:</span> ${unit.course_name}</div>`;
-                    }
-                    
-                    if (unit.reason) {
-                        tooltipContent += `<div class="failed-unit-tooltip-reason">Reason: ${unit.reason}</div>`;
-                    } else {
-                        tooltipContent += `<div class="failed-unit-tooltip-reason">No available time slot</div>`;
-                    }
-                    
-                    tooltip.innerHTML = tooltipContent;
-                    card.appendChild(tooltip);
-                }
-                
-                grid.appendChild(card);
+            let tooltipContent = '';
+            
+            // Category header
+            if (category === 'excluded') {
+                tooltipContent += `<div class="failed-unit-tooltip-item" style="font-weight: 600; color: var(--danger-light); margin-bottom: 6px;">Category: Excluded Before Generation</div>`;
+            } else {
+                tooltipContent += `<div class="failed-unit-tooltip-item" style="font-weight: 600; color: var(--danger-light); margin-bottom: 6px;">Category: Failed After Generation Started</div>`;
+            }
+            
+            // Unit info
+            if (unit.unit_name) {
+                tooltipContent += `<div class="failed-unit-tooltip-item"><span class="failed-unit-tooltip-label">Unit:</span> ${unit.unit_code} - ${unit.unit_name}</div>`;
+            } else {
+                tooltipContent += `<div class="failed-unit-tooltip-item"><span class="failed-unit-tooltip-label">Unit:</span> ${unit.unit_code}</div>`;
+            }
+            
+            // Course info
+            if (unit.course_name || unit.course_code) {
+                tooltipContent += `<div class="failed-unit-tooltip-item"><span class="failed-unit-tooltip-label">Course:</span> ${unit.course_code || unit.course_name || 'N/A'}</div>`;
+            }
+            
+            // Teacher info (if available)
+            if (unit.teacher_name) {
+                tooltipContent += `<div class="failed-unit-tooltip-item"><span class="failed-unit-tooltip-label">Teacher:</span> ${unit.teacher_name}</div>`;
+            }
+            
+            // Reason
+            if (unit.reason) {
+                tooltipContent += `<div class="failed-unit-tooltip-reason" style="margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border-color);">Reason: ${unit.reason}</div>`;
+            } else {
+                const defaultReason = category === 'excluded' ? 'Excluded before generation' : 'No available time slot';
+                tooltipContent += `<div class="failed-unit-tooltip-reason" style="margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border-color);">Reason: ${defaultReason}</div>`;
+            }
+            
+            tooltip.innerHTML = tooltipContent;
+            
+            // Append tooltip to body for fixed positioning (to escape overflow constraints)
+            document.body.appendChild(tooltip);
+            
+            // Position tooltip on hover
+            card.addEventListener('mouseenter', function(e) {
+                const rect = card.getBoundingClientRect();
+                // Position above the card, centered horizontally
+                tooltip.style.left = (rect.left + rect.width / 2) + 'px';
+                tooltip.style.top = (rect.top - 8) + 'px'; // 8px buffer from top of card
+                tooltip.style.transform = 'translate(-50%, -100%)';
+                tooltip.classList.add('show');
             });
+            
+            card.addEventListener('mouseleave', function() {
+                tooltip.classList.remove('show');
+            });
+            
+            return card;
+        }
+
+        // Update Failed Units - Two Columns
+        function updateFailedUnits() {
+            const excludedGrid = document.getElementById('excludedUnitsGrid');
+            const failedGrid = document.getElementById('failedUnitsGrid');
+            const excludedCount = document.getElementById('excludedUnitsCount');
+            const failedCount = document.getElementById('failedUnitsCount');
+            
+            excludedGrid.innerHTML = '';
+            failedGrid.innerHTML = '';
+            
+            // Column 1: Excluded Before Generation
+            const excludedUnits = excludedUnitsList.length > 0 ? excludedUnitsList : [];
+            excludedUnits.forEach(unit => {
+                const card = createFailedUnitCard(unit, 'excluded');
+                excludedGrid.appendChild(card);
+            });
+            
+            // Update excluded count
+            if (excludedCount) {
+                excludedCount.textContent = `(${excludedUnits.length})`;
+            }
+            
+            // Column 2: Failed After Generation Started
+            const failedUnits = failedUnitsList.length > 0 ? failedUnitsList : [];
+            failedUnits.forEach(unit => {
+                const card = createFailedUnitCard(unit, 'failed');
+                failedGrid.appendChild(card);
+            });
+            
+            // Update failed count
+            if (failedCount) {
+                failedCount.textContent = `(${failedUnits.length})`;
+            }
         }
 
         // Dialog Management
@@ -1610,36 +1909,44 @@
 
         // Store generated timetable data
         let generatedTimetable = null;
-        let failedUnitsList = [];
+        let failedUnitsList = [];  // Units that entered algorithm but failed to be placed
+        let excludedUnitsList = [];  // Units excluded before generation started
 
         async function fetchCourses() {
             try {
                 const response = await fetch(API_URLS.courses);
                 const data = await response.json();
                 if (data.success) {
-                    const totalCount = data.courses.length;
+                    const returned = data.returned || data.courses.length;
+                    const total = data.total || 0;
                     let content = `<div class="dialog-item" style="background: var(--primary-color); color: white; margin-bottom: 12px;">
-                        <div class="dialog-item-title" style="color: white;">Total Courses: ${totalCount}</div>
+                        <div class="dialog-item-title" style="color: white;">Courses: ${returned} / ${total}</div>
                     </div>`;
                     data.courses.forEach(course => {
-                        const yearBreakdown = Object.entries(course.year_breakdown)
+                        const yearBreakdown = Object.entries(course.year_breakdown || {})
                             .map(([year, count]) => `Year ${year}: ${count}`)
                             .join(', ');
+                        const validUnits = course.valid_units || 0;
+                        const totalUnits = course.total_units || 0;
                         content += `
                             <div class="dialog-item">
                                 <div class="dialog-item-title">${course.name}</div>
                                 <div class="dialog-item-details">
                                     <div class="dialog-item-row">
                                         <span class="dialog-item-label">Total Students:</span>
-                                        <span class="dialog-item-value">${course.total_students}</span>
+                                        <span class="dialog-item-value">${course.total_students || 0}</span>
                                     </div>
                                     <div class="dialog-item-row">
                                         <span class="dialog-item-label">Semester Students:</span>
-                                        <span class="dialog-item-value">${course.semester_students}</span>
+                                        <span class="dialog-item-value">${course.semester_students || 0}</span>
                                     </div>
                                     <div class="dialog-item-row">
                                         <span class="dialog-item-label">By Year:</span>
                                         <span class="dialog-item-value">${yearBreakdown || 'N/A'}</span>
+                                    </div>
+                                    <div class="dialog-item-row">
+                                        <span class="dialog-item-label">Units:</span>
+                                        <span class="dialog-item-value">${validUnits} / ${totalUnits}</span>
                                     </div>
                                 </div>
                             </div>
@@ -1659,11 +1966,14 @@
                 const response = await fetch(API_URLS.units);
                 const data = await response.json();
                 if (data.success) {
-                    const totalCount = data.units.length;
+                    const returned = data.returned || data.units.length;
+                    const total = data.total || 0;
                     let content = `<div class="dialog-item" style="background: var(--primary-color); color: white; margin-bottom: 12px;">
-                        <div class="dialog-item-title" style="color: white;">Total Units: ${totalCount}</div>
+                        <div class="dialog-item-title" style="color: white;">Units: ${returned} / ${total}</div>
                     </div>`;
                     data.units.forEach(unit => {
+                        // Use course_codes if available, otherwise fall back to courses
+                        const courseCodes = unit.course_codes || unit.courses || [];
                         content += `
                             <div class="dialog-item">
                                 <div class="dialog-item-title">${unit.name || unit.code}</div>
@@ -1673,8 +1983,8 @@
                                         <span class="dialog-item-value">${unit.code}</span>
                                     </div>
                                     <div class="dialog-item-row">
-                                        <span class="dialog-item-label">Courses:</span>
-                                        <span class="dialog-item-value">${unit.courses.join(', ')}</span>
+                                        <span class="dialog-item-label">Course Codes:</span>
+                                        <span class="dialog-item-value">${courseCodes.join(', ') || 'N/A'}</span>
                                     </div>
                                 </div>
                             </div>
