@@ -1128,6 +1128,23 @@
             periodSource: 'course' // 'course' or 'unit'
         };
 
+        // API URLs - MUST BE DECLARED BEFORE FUNCTIONS THAT USE THEM
+        const API_URLS = {
+            courses: '{{ api_courses_url }}',
+            units: '{{ api_units_url }}',
+            teachers: '{{ api_teachers_url }}',
+            times: '{{ api_times_url }}',
+            classrooms: '{{ api_classrooms_url }}',
+            generate: '{{ api_generate_url }}',
+            getTimetable: '{{ api_get_timetable_url }}',
+            publish: '{{ api_publish_url }}'
+        };
+
+        // Store generated timetable data - MUST BE DECLARED BEFORE FUNCTIONS THAT USE IT
+        let generatedTimetable = null;
+        let failedUnitsList = [];  // Units that entered algorithm but failed to be placed
+        let excludedUnitsList = [];  // Units excluded before generation started
+
         // Generate time slots from saved configuration
         function getTimeSlots() {
             if (timeSlotsList && timeSlotsList.length > 0) {
@@ -1205,13 +1222,23 @@
                     if (data.timetable && Object.keys(data.timetable).length > 0) {
                         // Load timetable from backend
                         loadTimetableFromBackend(data);
+                        
+                        // If draft, allow regeneration
+                        if (data.status === 'draft') {
+                            // Enable regenerate button or show indicator
+                            updateTimetableStatus();
+                        }
                     } else {
-                        // No timetable exists, clear display
+                        // No timetable exists - show empty grid and populate unit section
                         clearTimetable();
+                        // Populate unit section with eligible units
+                        populateUnitSectionForYear(selectedYear, selectedSemester);
                     }
                 } else {
                     console.error('Error fetching timetable:', data.error);
                     clearTimetable();
+                    // Still populate unit section
+                    populateUnitSectionForYear(selectedYear, selectedSemester);
                 }
             } catch (error) {
                 console.error('Error fetching timetable:', error);
@@ -1257,7 +1284,7 @@
             });
         }
         
-        // Clear timetable display
+        // Clear timetable display - show empty grid
         function clearTimetable() {
             generatedTimetable = null;
             failedUnitsList = [];
@@ -1267,9 +1294,56 @@
             timetableState.status = null;
             timetableState.timetableId = null;
             
+            // Show empty grid (not null - empty structure)
+            generatedTimetable = {};
             updateTimetableGrid();
             updateFailedUnits();
             updateTimetableStatus();
+        }
+        
+        // Populate unit section with eligible units for selected year/semester
+        async function populateUnitSectionForYear(year, semester) {
+            try {
+                // Fetch units that should be included for this year/semester
+                const response = await fetch(`${API_URLS.units}?academic_year=${encodeURIComponent(year)}&semester=${semester}`, {
+                    headers: {
+                        'X-CSRFToken': getCookie('csrftoken')
+                    }
+                });
+                const data = await response.json();
+                
+                if (data.success && data.units) {
+                    // Store eligible units for display
+                    // These will be shown in the Units section
+                    // Units not in timetable will be marked with critical icon
+                    window.eligibleUnits = data.units || [];
+                    
+                    // Trigger units fetch to update the Units section display
+                    // This will show all eligible units, with critical icon for unscheduled ones
+                    fetchUnits();
+                }
+            } catch (error) {
+                console.error('Error fetching eligible units:', error);
+            }
+        }
+        
+        // Check if unit is in timetable grid
+        function isUnitInTimetable(unitCode) {
+            if (!generatedTimetable || !unitCode) return false;
+            
+            // Check all days and time slots
+            for (const day in generatedTimetable) {
+                const dayData = generatedTimetable[day];
+                for (const time in dayData) {
+                    const entries = dayData[time] || [];
+                    for (const entry of entries) {
+                        if (entry.unit_code === unitCode) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
         }
         
         // Update timetable status indicator and buttons
@@ -1401,63 +1475,92 @@
                     return;
                 }
                 
-                // No timetable exists - show confirmation before creating
-                showConfirmationToast(
-                    `No timetable exists for ${selectedYear}. Do you want to create a new timetable?`,
-                    async () => {
-                        // User confirmed - proceed with generation
-                        generateBtn.disabled = true;
-                        generateBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Generating...</span>';
-                        
-                        try {
-                            const response = await fetch(API_URLS.generate, {
-                                method: 'POST',
-                                headers: {
-                                    'Content-Type': 'application/json',
-                                    'X-CSRFToken': getCookie('csrftoken')
-                                },
-                                body: JSON.stringify({
-                                    academic_year: selectedYear,
-                                    semester: selectedSemester,
-                                    period_source: settingsState.periodSource
-                                })
-                            });
-                            const data = await response.json();
-                            
-                            if (data.success) {
-                                // Load timetable from backend response
-                                loadTimetableFromBackend({
-                                    timetable: data.timetable,
-                                    failed_units: data.failed_units || [],
-                                    excluded_units: data.excluded_units || [],
-                                    status: 'draft',
-                                    timetable_id: data.timetable_id,
-                                    days: data.days,
-                                    time_slots: data.time_slots
-                                });
-                                
-                                // Show success message via toast
-                                const message = `Draft timetable generated successfully! ${data.assigned_units || 0} units assigned, ${data.failed_units?.length || 0} units failed.`;
-                                showToast(message, 'success');
-                            } else {
-                                showToast(`Error: ${data.error || 'Failed to generate timetable'}`, 'error');
-                            }
-                        } catch (error) {
-                            showToast(`Error: ${error.message}`, 'error');
-                        } finally {
-                            generateBtn.disabled = false;
-                            generateBtn.innerHTML = '<i class="fas fa-plus"></i> <span>GENERATE NEW</span>';
+                // Check if draft exists - allow regeneration
+                if (checkData.status === 'draft') {
+                    // Draft exists - allow regeneration with fresh random assignment
+                    showConfirmationToast(
+                        `A draft timetable exists for ${selectedYear}. Do you want to regenerate it with fresh random assignment?`,
+                        async () => {
+                            // User confirmed - proceed with regeneration
+                            await generateTimetable(selectedYear, selectedSemester, true);
+                        },
+                        () => {
+                            // User cancelled
+                            showToast('Timetable regeneration cancelled.', 'info');
                         }
-                    },
-                    () => {
-                        // User cancelled - do nothing
-                        showToast('Timetable generation cancelled.', 'info');
-                    }
-                );
+                    );
+                } else {
+                    // No timetable exists - show confirmation before creating
+                    showConfirmationToast(
+                        `No timetable exists for ${selectedYear}. Do you want to create a new timetable?`,
+                        async () => {
+                            // User confirmed - proceed with generation
+                            await generateTimetable(selectedYear, selectedSemester, false);
+                        },
+                        () => {
+                            // User cancelled - do nothing
+                            showToast('Timetable generation cancelled.', 'info');
+                        }
+                    );
+                }
             } catch (error) {
                 showToast(`Error checking for existing timetable: ${error.message}`, 'error');
             }
         });
+        
+        // Helper function to generate timetable
+        async function generateTimetable(selectedYear, selectedSemester, isRegeneration) {
+            const generateBtn = document.getElementById('generateBtn');
+            generateBtn.disabled = true;
+            generateBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Generating...</span>';
+            
+            if (isRegeneration) {
+                showToast('Regenerating draft timetable with fresh random assignment...', 'info');
+            }
+            
+            try {
+                const response = await fetch(API_URLS.generate, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({
+                        academic_year: selectedYear,
+                        semester: selectedSemester,
+                        period_source: settingsState.periodSource,
+                        regenerate: isRegeneration  // Flag for fresh random assignment
+                    })
+                });
+                const data = await response.json();
+                
+                if (data.success) {
+                    // Load timetable from backend response
+                    loadTimetableFromBackend({
+                        timetable: data.timetable,
+                        failed_units: data.failed_units || [],
+                        excluded_units: data.excluded_units || [],
+                        status: 'draft',
+                        timetable_id: data.timetable_id,
+                        days: data.days,
+                        time_slots: data.time_slots
+                    });
+                    
+                    // Show success message via toast
+                    const message = isRegeneration 
+                        ? `Draft timetable regenerated successfully! ${data.assigned_units || 0} units assigned, ${data.failed_units?.length || 0} units failed.`
+                        : `Draft timetable generated successfully! ${data.assigned_units || 0} units assigned, ${data.failed_units?.length || 0} units failed.`;
+                    showToast(message, 'success');
+                } else {
+                    showToast(`Error: ${data.error || 'Failed to generate timetable'}`, 'error');
+                }
+            } catch (error) {
+                showToast(`Error: ${error.message}`, 'error');
+            } finally {
+                generateBtn.disabled = false;
+                generateBtn.innerHTML = '<i class="fas fa-plus"></i> <span>GENERATE NEW</span>';
+            }
+        }
         
         // Publish Button Handler
         const publishBtn = document.getElementById('publishBtn');
@@ -2029,22 +2132,7 @@
             settingsBtn.addEventListener('click', showSettingsDialog);
         }
 
-        // API Functions
-        const API_URLS = {
-            courses: '{{ api_courses_url }}',
-            units: '{{ api_units_url }}',
-            teachers: '{{ api_teachers_url }}',
-            times: '{{ api_times_url }}',
-            classrooms: '{{ api_classrooms_url }}',
-            generate: '{{ api_generate_url }}',
-            getTimetable: '{{ api_get_timetable_url }}',
-            publish: '{{ api_publish_url }}'
-        };
-
-        // Store generated timetable data
-        let generatedTimetable = null;
-        let failedUnitsList = [];  // Units that entered algorithm but failed to be placed
-        let excludedUnitsList = [];  // Units excluded before generation started
+        // API Functions (API_URLS and generatedTimetable moved to top of script)
 
         async function fetchCourses() {
             try {
@@ -2097,10 +2185,25 @@
 
         async function fetchUnits() {
             try {
-                const response = await fetch(API_URLS.units);
+                // Get current year and semester for filtering
+                const yearSelect = document.getElementById('academicYearSelect');
+                const semesterSelect = document.getElementById('semesterSelect');
+                const selectedYear = yearSelect ? yearSelect.value : '';
+                const selectedSemester = semesterSelect ? parseInt(semesterSelect.value) : '';
+                
+                // Fetch units with year/semester filter
+                let url = API_URLS.units;
+                if (selectedYear) {
+                    url += `?academic_year=${encodeURIComponent(selectedYear)}`;
+                    if (selectedSemester) {
+                        url += `&semester=${selectedSemester}`;
+                    }
+                }
+                
+                const response = await fetch(url);
                 const data = await response.json();
                 if (data.success) {
-                    const returned = data.returned || data.units.length;
+                    const returned = data.returned || data.units?.length || 0;
                     const total = data.total || 0;
                     let content = `<div class="dialog-item" style="background: var(--primary-color); color: white; margin-bottom: 12px;">
                         <div class="dialog-item-title" style="color: white;">Units: ${returned} / ${total}</div>
@@ -2108,9 +2211,17 @@
                     data.units.forEach(unit => {
                         // Use course_codes if available, otherwise fall back to courses
                         const courseCodes = unit.course_codes || unit.courses || [];
+                        
+                        // Check if unit is in timetable - if not, show critical icon
+                        const isScheduled = isUnitInTimetable(unit.code);
+                        const criticalIcon = !isScheduled ? '<i class="fas fa-exclamation-circle" style="color: #ef4444; margin-left: 8px;" title="Eligible for generation but not yet scheduled"></i>' : '';
+                        
                         content += `
                             <div class="dialog-item">
-                                <div class="dialog-item-title">${unit.name || unit.code}</div>
+                                <div class="dialog-item-title">
+                                    ${unit.name || unit.code}
+                                    ${criticalIcon}
+                                </div>
                                 <div class="dialog-item-details">
                                     <div class="dialog-item-row">
                                         <span class="dialog-item-label">Code:</span>
@@ -2120,6 +2231,7 @@
                                         <span class="dialog-item-label">Course Codes:</span>
                                         <span class="dialog-item-value">${courseCodes.join(', ') || 'N/A'}</span>
                                     </div>
+                                    ${!isScheduled ? '<div class="dialog-item-row" style="color: #ef4444; font-size: 11px; margin-top: 4px;"><i class="fas fa-info-circle"></i> Eligible but not yet scheduled in timetable</div>' : ''}
                                 </div>
                             </div>
                         `;

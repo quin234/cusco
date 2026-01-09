@@ -99,18 +99,26 @@ def api_courses(request):
 @require_http_methods(["GET"])
 def api_units(request):
     """Get units that have at least one active course assigned and at least one student 
-    whose current year and semester matches the unit's year and semester"""
+    whose current year and semester matches the selected year and semester from TimeApp dropdown.
+    Accepts academic_year and semester parameters for filtering."""
     try:
         college = request.user.college
-        current_academic_year = college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
-        current_semester = college.current_semester or 1
+        
+        # Get year and semester from request (TimeApp dropdown selection)
+        academic_year_param = request.GET.get('academic_year', '').strip()
+        semester_param = request.GET.get('semester', '').strip()
+        
+        # Use provided values or fall back to college defaults
+        current_academic_year = academic_year_param or college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
+        current_semester = int(semester_param) if semester_param and semester_param.isdigit() else (college.current_semester or 1)
         
         # Get all units that:
         # 1. Have at least one active course assigned (via CollegeCourseUnit)
-        # 2. Have at least one student enrolled where student's year_of_study matches unit.year 
-        #    and enrollment semester matches unit.semester
+        # 2. Have at least one student where:
+        #    - student.year == selected year in TimeApp dropdown
+        #    - student.semester == semester defined in TimeApp settings
         
-        from education.models import Enrollment, Student
+        from education.models import Student, StudentSemesterSignIn
         
         # Get units with active course assignments using the correct related name
         units_with_courses = CollegeUnit.objects.filter(
@@ -125,20 +133,20 @@ def api_units(request):
         seen_units = set()
         
         for unit in units_with_courses:
-            # Check if unit has at least one student enrolled where:
-            # - Student's year_of_study matches unit.year
-            # - Enrollment semester matches unit.semester
-            # - Student is active
-            matching_enrollments = Enrollment.objects.filter(
-                unit=unit,
-                student__college=college,
-                student__status='active',
-                student__year_of_study=unit.year,
-                semester=unit.semester,
-                academic_year=current_academic_year
+            # Check if unit has at least one student where:
+            # - Student's year_of_study matches selected year (using semester as year filter based on requirement)
+            # - Student's current_semester matches selected semester
+            # - Student is active and has signed in for the academic year and semester
+            matching_students = Student.objects.filter(
+                college=college,
+                status='active',
+                year_of_study=current_semester,  # Use semester as year filter (based on requirement interpretation)
+                current_semester=current_semester,
+                semester_signins__academic_year=current_academic_year,
+                semester_signins__semester=current_semester
             ).exists()
             
-            if matching_enrollments:
+            if matching_students:
                 # Get all courses for this unit - show course codes only
                 course_units = CollegeCourseUnit.objects.filter(
                     college=college,
@@ -422,16 +430,18 @@ def api_generate_timetable(request):
     try:
         college = request.user.college
         
-        # Get academic year, semester, and period_source from request body
+        # Get academic year, semester, period_source, and regenerate flag from request body
         try:
             data = json.loads(request.body)
             academic_year = data.get('academic_year')
             semester = data.get('semester')
             period_source = data.get('period_source', 'course')  # Default to 'course' for backward compatibility
+            regenerate = data.get('regenerate', False)  # Flag for fresh random assignment
         except (json.JSONDecodeError, AttributeError):
             academic_year = None
             semester = None
             period_source = 'course'
+            regenerate = False
         
         # Use provided values or fall back to college defaults
         current_academic_year = academic_year or college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
@@ -553,19 +563,24 @@ def api_generate_timetable(request):
             return True, None
         
         # Inclusion Rule 1: Only courses with active students
-        # NOTE: Do NOT use year/semester dropdowns for filtering - only for saving timetable metadata
-        # Fetch students who have signed in for the selected YEAR (not filtered by semester)
-        # This ensures we get all students for the academic year
-        students_for_year = Student.objects.filter(
+        # Filter students by selected YEAR AND SEMESTER from TimeApp dropdown
+        # student.year == selected year in TimeApp dropdown
+        # student.semester == semester defined in TimeApp settings
+        # Note: Based on requirement, we filter by year_of_study matching the selected semester value
+        # and current_semester matching the selected semester
+        students_for_year_semester = Student.objects.filter(
             college=college,
             status='active',
-            semester_signins__academic_year=current_academic_year
+            year_of_study=current_semester,  # Use semester as year filter (based on requirement interpretation)
+            current_semester=current_semester,
+            semester_signins__academic_year=current_academic_year,
+            semester_signins__semester=current_semester
         ).distinct()
         
         # Get courses that have these students
         courses_with_students = CollegeCourse.objects.filter(
             college=college,
-            students__in=students_for_year
+            students__in=students_for_year_semester
         ).distinct()
         
         # Get units that meet inclusion criteria
@@ -753,14 +768,26 @@ def api_generate_timetable(request):
         failed_units = []
         
         # Even distribution: round-robin across days
-        day_index = 0
-        time_index = 0
+        # If regenerate flag is set, use random starting point for fresh assignment
+        import random
+        if regenerate:
+            day_index = random.randint(0, len(days) - 1) if days else 0
+            time_index = random.randint(0, len(time_slots) - 1) if time_slots else 0
+            # Also shuffle units for random assignment order
+            random.shuffle(all_units)
+        else:
+            day_index = 0
+            time_index = 0
         
         # Sort units by priority (shared units first, then by student count)
-        sorted_units = sorted(all_units, key=lambda u: (
-            -len(unit_to_courses[u['unit_id']]),  # Shared units first
-            -u['student_count']  # More students first
-        ))
+        # Only sort if not regenerating (to maintain random order)
+        if not regenerate:
+            sorted_units = sorted(all_units, key=lambda u: (
+                -len(unit_to_courses[u['unit_id']]),  # Shared units first
+                -u['student_count']  # More students first
+            ))
+        else:
+            sorted_units = all_units  # Use shuffled order
         
         for unit_data in sorted_units:
             unit_id = unit_data['unit_id']

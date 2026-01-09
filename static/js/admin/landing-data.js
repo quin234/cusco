@@ -2458,12 +2458,21 @@
         }
         
         const btn = document.getElementById('assign-units-btn');
+        if (!btn) {
+            showToast('error', 'Assign button not found');
+            return;
+        }
+        
         const btnText = btn.querySelector('.btn-text');
         const btnLoader = btn.querySelector('.btn-loader');
         
         btn.disabled = true;
-        btnText.style.display = 'none';
-        btnLoader.style.display = 'inline-block';
+        if (btnText) {
+            btnText.style.display = 'none';
+        }
+        if (btnLoader) {
+            btnLoader.style.display = 'inline-block';
+        }
         
         try {
             const unitIds = Array.from(unitsForAssignment.selectedUnits);
@@ -2510,9 +2519,15 @@
             console.error('Error assigning units:', error);
             showToast('error', 'Failed to assign units. Please try again.');
         } finally {
-            btn.disabled = false;
-            btnText.style.display = 'inline-block';
-            btnLoader.style.display = 'none';
+            if (btn) {
+                btn.disabled = false;
+            }
+            if (btnText) {
+                btnText.style.display = 'inline-block';
+            }
+            if (btnLoader) {
+                btnLoader.style.display = 'none';
+            }
         }
     }
 

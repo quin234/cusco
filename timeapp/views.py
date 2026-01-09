@@ -5,7 +5,7 @@ from django.utils import timezone
 from django.utils.safestring import mark_safe
 import json
 from education.middleware import college_required
-from .models import TimeAppTimeConfig, TimeAppClassroom
+from .models import TimeAppTimeConfig, TimeAppClassroom, TimeAppTimetable
 
 
 @login_required
@@ -38,8 +38,41 @@ def dashboard(request):
     current_academic_year = college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
     current_semester = college.current_semester or 1
     
-    # Get available academic year choices
-    academic_year_choices = college.get_academic_year_choices()
+    # Get available academic year choices dynamically
+    # Only show past years if data exists in database
+    # Don't allow future years beyond next academic year
+    now = timezone.now()
+    current_year = now.year
+    next_year = current_year + 1
+    
+    # Get years from existing timetables
+    existing_years = set(TimeAppTimetable.objects.filter(
+        college=college
+    ).values_list('academic_year', flat=True).distinct())
+    
+    # Build year choices: current year, next year, and any past years with data
+    academic_year_choices = []
+    
+    # Always include current year
+    current_year_str = f"{current_year}/{current_year + 1}"
+    academic_year_choices.append((current_year_str, current_year_str))
+    
+    # Include next year (one year ahead)
+    next_year_str = f"{next_year}/{next_year + 1}"
+    academic_year_choices.append((next_year_str, next_year_str))
+    
+    # Include past years only if they have timetable data
+    for year_str in sorted(existing_years, reverse=True):
+        if year_str not in [current_year_str, next_year_str]:
+            # Parse year to check if it's in the past
+            try:
+                year_parts = year_str.split('/')
+                if len(year_parts) == 2:
+                    start_year = int(year_parts[0])
+                    if start_year < current_year:
+                        academic_year_choices.append((year_str, year_str))
+            except (ValueError, IndexError):
+                pass
     
     # Get available semester choices
     semesters_per_year = college.semesters_per_year or 2

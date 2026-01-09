@@ -1182,3 +1182,81 @@ A unit is eligible for timetable generation **only if**:
    * Critical icon highlights units eligible for generation but not yet scheduled.
 
 ---
+
+---
+
+**PROMPT**
+
+> Prepare **realistic but fully anonymized test data** and insert it into the existing college management database with the following strict requirements:
+>
+> **Scope**
+>
+> * Target **College ID = 2**
+> * College name reference: **NOVA**
+>
+> **Data to Generate**
+>
+> 1. **200 Students**
+>
+>    * Random test names (no real persons)
+>    * Valid Kenyan-style test phone numbers
+>    * Admission numbers auto-generated and unique
+>    * All students must belong to **college_id = 2**
+> 2. **20 Courses**
+>
+>    * Each course linked to **college_id = 2**
+>    * Use realistic course codes and names
+>    * All courses must be active
+   * All courses must have fee difined to them with the fee items and amount
+> 3. **Units**
+>
+>    * Each unit linked to **college_id = 2**
+>    * Units must be evenly distributed across the 20 courses
+>    * Each course should have either **8 or 5 units**, with no course left without units
+>
+> **Distribution Rules (Critical)**
+>
+> * Students must be **evenly distributed across the 20 courses**
+>
+>   * No course should have zero students
+>   * Student-to-course assignment should be as balanced as mathematically possible
+> * Units must be **evenly distributed across courses**
+> * Avoid data clustering (do not assign most students or units to one course)
+>
+> **Academic Context**
+>
+> * Academic Year: **2026/2027**
+> * Semester: **1**
+> * Do NOT create future academic years or semesters
+>
+> **Technical Requirements**
+>
+> * Use existing table structures (do not redesign schemas)
+> * Respect foreign keys and constraints
+> * Ensure all inserts are valid and executable
+> * Use transactions where possible
+> * Avoid duplicate phone numbers, admission numbers, course codes, or unit codes
+>
+> **Output**
+>
+> * Provide executable SQL insert statements (or Django ORM bulk_create if using Django)
+> * Clearly separate inserts for:
+>
+>   1. Colleges (only if missing)
+>   2. Courses
+>   3. Units
+>   4. Students
+>   5. Student–Course and Course–Unit relationships (if junction tables exist)
+>
+> **Goal**
+>
+> * Resulting data should be suitable for:
+>
+>   * Timetable generation
+>   * Enrollment testing
+>   * Reporting and analytics
+>   * Load and performance testing
+>
+> Do not include explanations unless necessary. Focus on **correctness, balance, and referential integrity**.
+
+---

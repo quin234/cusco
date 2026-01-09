@@ -911,6 +911,17 @@ def api_units_list(request, college_slug):
                     'error': f'Semester ({semester}) cannot exceed college semesters per year ({college.semesters_per_year})'
                 }, status=400)
         
+        # Validate assigned_lecturer_id if provided
+        assigned_lecturer = None
+        lecturer_id = data.get('assigned_lecturer_id') or data.get('lecturer')
+        if lecturer_id:
+            try:
+                assigned_lecturer = CustomUser.objects.get(pk=lecturer_id, college=college, role='lecturer')
+            except CustomUser.DoesNotExist:
+                return JsonResponse({
+                    'error': f'Lecturer with ID {lecturer_id} not found or does not belong to this college'
+                }, status=404)
+        
         unit = CollegeUnit.objects.create(
             college=college,
             name=data.get('name', '').strip().upper(),
@@ -919,7 +930,7 @@ def api_units_list(request, college_slug):
             semester=semester,
             course=course,
             global_unit_id=data.get('global_unit_id') if data.get('global_unit_id') else None,
-            assigned_lecturer_id=data.get('assigned_lecturer_id') or data.get('lecturer') if (data.get('assigned_lecturer_id') or data.get('lecturer')) else None
+            assigned_lecturer=assigned_lecturer
         )
         return JsonResponse({
             'id': unit.id,
@@ -991,9 +1002,31 @@ def api_units_list(request, college_slug):
         
         # Handle assigned_lecturer_id updates
         if 'assigned_lecturer_id' in data or 'lecturer' in data:
-            unit.assigned_lecturer_id = data.get('assigned_lecturer_id') or data.get('lecturer') if (data.get('assigned_lecturer_id') or data.get('lecturer')) else None
+            lecturer_id = data.get('assigned_lecturer_id') or data.get('lecturer')
+            if lecturer_id:
+                try:
+                    # Validate that lecturer exists and belongs to the same college
+                    lecturer = CustomUser.objects.get(pk=lecturer_id, college=college, role='lecturer')
+                    unit.assigned_lecturer = lecturer
+                except CustomUser.DoesNotExist:
+                    return JsonResponse({
+                        'error': f'Lecturer with ID {lecturer_id} not found or does not belong to this college'
+                    }, status=404)
+                except CustomUser.MultipleObjectsReturned:
+                    return JsonResponse({
+                        'error': f'Multiple lecturers found with ID {lecturer_id}'
+                    }, status=400)
+            else:
+                unit.assigned_lecturer = None
         
-        unit.save()
+        try:
+            unit.save()
+        except Exception as e:
+            import traceback
+            return JsonResponse({
+                'error': f'Error saving unit: {str(e)}',
+                'traceback': traceback.format_exc()
+            }, status=500)
         
         return JsonResponse({
             'id': unit.id,
