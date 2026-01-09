@@ -1260,3 +1260,84 @@ A unit is eligible for timetable generation **only if**:
 > Do not include explanations unless necessary. Focus on **correctness, balance, and referential integrity**.
 
 ---
+**PROMPT**
+
+> Make the following UI and logic changes to the timetable module while preserving existing functionality and data integrity:
+>
+> **Academic Year & Semester Defaults**
+>
+> * Always set the **default Academic Year and Semester** to the values defined in **College Settings**.
+> * Populate the Academic Year dropdown as follows:
+>
+>   * Include **all previous academic years** if available
+>   * Include **only one future academic year** (next academic year)
+>   * Do not display additional future academic years
+>
+> **Timetable Generation UX**
+>
+> * Remove the toast/notification that appears when the **Generate Timetable** button is clicked.
+> * If a timetable exists with status **Draft**:
+>
+>   * Display a subtle tip/message asking whether the user wants to **regenerate**
+>   * Only regenerate the timetable **after user confirmation**
+>   * If confirmed, regenerate with a fresh random assignment
+>
+> **Initial Load Behavior**
+>
+> * Do **not** load or display units automatically on page load.
+> * Units should only be shown after explicit user action.
+>
+> **Layout & Positioning**
+>
+> * Do **not** display floating dialog forms centered on the screen.
+> * Render the Courses, Units, and Teachers panels **inline**, positioned **directly below their respective buttons**.
+>
+> **Constraints**
+>
+> * Do not alter database schemas
+> * Do not introduce modal popups
+> * Maintain existing permissions and role checks
+> * Keep behavior consistent across refresh, academic year change, and semester change
+>
+> Apply changes cleanly and keep the UI minimal and predictable.
+
+**UPDATED PROMPT**
+
+> Update the timetable logic and UI with the following requirements, ensuring correctness, clarity, and consistency across the system:
+>
+> **Timetable Uniqueness Rule**
+>
+> * Enforce timetable uniqueness based on the **combination of Academic Year + Semester**.
+> * A single Academic Year may have multiple semesters (e.g. 3), and **each semester must allow a different timetable**.
+> * Timetables must remain isolated per semester until the Academic Year is changed.
+>
+> **Semester Change Behavior**
+>
+> * When the **Semester dropdown changes**:
+>
+>   * Check if a timetable exists for the selected **Academic Year + Semester** combination.
+>   * If a timetable exists, **load and display it**.
+>   * If no timetable exists, **display an empty grid only** (do not auto-generate, UPDATE THE UNITS COURSE AND TEACHERS THAT QUALIFY FOR GENERATION IN THIS COMBINATION.).
+>
+> **Units and Courses Display (UI Redesign)**
+>
+> * Redesign the Units and Courses panels:
+>
+>   * Adjust size and dimensions to be visually balanced and readable
+>   * Ensure clean spacing and alignment
+>   * Display them **inline directly below their respective buttons**
+>   * Do **not** use floating or centered modal/dialog layouts
+>
+> **Teachers Display Enhancement**
+>
+> * Display Teachers in a **LIST-style layout** positioned **directly below the Teachers button**.
+> * Add a visible count showing the **total number of teachers qualified for the timetable** (based on current filters/criteria).
+>
+> **Constraints**
+>
+> * Do not modify database schemas unless strictly required to support year–semester uniqueness
+> * Do not introduce modal popups
+> * Maintain existing permissions and access controls
+> * Ensure behavior is consistent on refresh, academic year change, and semester change
+>
+> Apply changes with a clean UI/UX, predictable behavior, and no unnecessary notifications.

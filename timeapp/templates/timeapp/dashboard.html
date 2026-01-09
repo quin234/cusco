@@ -310,6 +310,7 @@
             display: flex;
             align-items: center;
             gap: 8px;
+            position: relative;
         }
 
         .nav-btn {
@@ -892,6 +893,104 @@
             font-weight: 500;
         }
 
+        /* Inline Panels (Courses, Units, Teachers) */
+        .inline-panels-container {
+            position: relative;
+            width: 100%;
+        }
+
+        .inline-panel {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            z-index: 100;
+            margin-top: 8px;
+            min-width: 500px;
+            max-width: 800px;
+            max-height: 500px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .inline-panel-header {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: var(--bg-card-hover);
+        }
+
+        .inline-panel-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .inline-panel-close {
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            font-size: 20px;
+            cursor: pointer;
+            padding: 0;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+
+        .inline-panel-close:hover {
+            background: var(--bg-card);
+            color: var(--text-primary);
+        }
+
+        .inline-panel-body {
+            padding: 16px;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        /* Improved dialog items for better readability */
+        .inline-panel .dialog-item {
+            padding: 14px;
+            background: var(--bg-card-hover);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            margin-bottom: 10px;
+            transition: all 0.2s;
+        }
+
+        .inline-panel .dialog-item:hover {
+            background: var(--bg-card);
+            border-color: var(--primary-light);
+        }
+
+        .inline-panel .dialog-item-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 8px;
+            line-height: 1.4;
+        }
+
+        .inline-panel .dialog-item-details {
+            font-size: 12px;
+            color: var(--text-secondary);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
         /* Times Configuration Form */
         .times-form {
             display: flex;
@@ -994,11 +1093,44 @@
 
             <!-- Navigation Buttons -->
             <div class="nav-buttons">
-                <button class="nav-btn">Courses</button>
-                <button class="nav-btn">Units</button>
+                <button class="nav-btn" data-panel="courses">Courses</button>
+                <button class="nav-btn" data-panel="units">Units</button>
                 <button class="nav-btn">Classrooms</button>
-                <button class="nav-btn">Teachers</button>
+                <button class="nav-btn" data-panel="teachers">Teachers</button>
                 <button class="nav-btn">Times</button>
+            </div>
+            
+            <!-- Inline Panels (Courses, Units, Teachers) -->
+            <div class="inline-panels-container">
+                <div class="inline-panel" id="coursesPanel" style="display: none;">
+                    <div class="inline-panel-header">
+                        <div class="inline-panel-title">Courses</div>
+                        <button class="inline-panel-close" onclick="hideInlinePanel('coursesPanel')">×</button>
+                    </div>
+                    <div class="inline-panel-body" id="coursesPanelBody">
+                        <!-- Content will be populated dynamically -->
+                    </div>
+                </div>
+                
+                <div class="inline-panel" id="unitsPanel" style="display: none;">
+                    <div class="inline-panel-header">
+                        <div class="inline-panel-title">Units</div>
+                        <button class="inline-panel-close" onclick="hideInlinePanel('unitsPanel')">×</button>
+                    </div>
+                    <div class="inline-panel-body" id="unitsPanelBody">
+                        <!-- Content will be populated dynamically -->
+                    </div>
+                </div>
+                
+                <div class="inline-panel" id="teachersPanel" style="display: none;">
+                    <div class="inline-panel-header">
+                        <div class="inline-panel-title">Teachers</div>
+                        <button class="inline-panel-close" onclick="hideInlinePanel('teachersPanel')">×</button>
+                    </div>
+                    <div class="inline-panel-body" id="teachersPanelBody">
+                        <!-- Content will be populated dynamically -->
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -1208,10 +1340,10 @@
             timetableState.academicYear = selectedYear;
             timetableState.semester = selectedSemester;
             
-            // Fetch timetable from backend - use YEAR as primary key
+            // Fetch timetable from backend - use YEAR + SEMESTER as primary key
             try {
-                // Check for existing timetable by year only (not year+semester)
-                const response = await fetch(`${API_URLS.getTimetable}?academic_year=${encodeURIComponent(selectedYear)}`, {
+                // Check for existing timetable by year + semester combination
+                const response = await fetch(`${API_URLS.getTimetable}?academic_year=${encodeURIComponent(selectedYear)}&semester=${selectedSemester}`, {
                     headers: {
                         'X-CSRFToken': getCookie('csrftoken')
                     }
@@ -1229,21 +1361,32 @@
                             updateTimetableStatus();
                         }
                     } else {
-                        // No timetable exists - show empty grid and populate unit section
+                        // No timetable exists - show empty grid only
                         clearTimetable();
-                        // Populate unit section with eligible units
-                        populateUnitSectionForYear(selectedYear, selectedSemester);
+                        // Update units, courses, and teachers panels to show qualified data for this year+semester
+                        updatePanelsForYearSemester(selectedYear, selectedSemester);
                     }
                 } else {
                     console.error('Error fetching timetable:', data.error);
                     clearTimetable();
-                    // Still populate unit section
-                    populateUnitSectionForYear(selectedYear, selectedSemester);
+                    // Update panels even on error
+                    updatePanelsForYearSemester(selectedYear, selectedSemester);
                 }
             } catch (error) {
                 console.error('Error fetching timetable:', error);
                 clearTimetable();
+                // Update panels even on error
+                updatePanelsForYearSemester(selectedYear, selectedSemester);
             }
+        }
+        
+        // Update panels (units, courses, teachers) when year/semester changes
+        async function updatePanelsForYearSemester(year, semester) {
+            // This function will be called to refresh the data shown in panels
+            // when year/semester changes, but panels are only shown when user clicks buttons
+            // Store the current year/semester for when panels are opened
+            timetableState.academicYear = year;
+            timetableState.semester = semester;
         }
         
         // Load timetable from backend response
@@ -1459,9 +1602,9 @@
             timetableState.academicYear = selectedYear;
             timetableState.semester = selectedSemester;
             
-            // Check if timetable already exists for this year
+            // Check if timetable already exists for this year + semester combination
             try {
-                const checkResponse = await fetch(`${API_URLS.getTimetable}?academic_year=${encodeURIComponent(selectedYear)}`, {
+                const checkResponse = await fetch(`${API_URLS.getTimetable}?academic_year=${encodeURIComponent(selectedYear)}&semester=${selectedSemester}`, {
                     headers: {
                         'X-CSRFToken': getCookie('csrftoken')
                     }
@@ -1471,35 +1614,33 @@
                 if (checkData.success && checkData.timetable && Object.keys(checkData.timetable).length > 0) {
                     // Timetable exists - load it instead of generating
                     loadTimetableFromBackend(checkData);
-                    showToast(`Timetable for ${selectedYear} already exists. Loaded existing timetable.`, 'info');
+                    showToast(`Timetable for ${selectedYear} Semester ${selectedSemester} already exists. Loaded existing timetable.`, 'info');
                     return;
                 }
                 
                 // Check if draft exists - allow regeneration
                 if (checkData.status === 'draft') {
-                    // Draft exists - allow regeneration with fresh random assignment
+                    // Draft exists - show subtle tip asking if user wants to regenerate
                     showConfirmationToast(
-                        `A draft timetable exists for ${selectedYear}. Do you want to regenerate it with fresh random assignment?`,
+                        `A draft timetable exists for ${selectedYear} Semester ${selectedSemester}. Regenerate with fresh random assignment?`,
                         async () => {
                             // User confirmed - proceed with regeneration
                             await generateTimetable(selectedYear, selectedSemester, true);
                         },
                         () => {
-                            // User cancelled
-                            showToast('Timetable regeneration cancelled.', 'info');
+                            // User cancelled - do nothing (no toast)
                         }
                     );
                 } else {
                     // No timetable exists - show confirmation before creating
                     showConfirmationToast(
-                        `No timetable exists for ${selectedYear}. Do you want to create a new timetable?`,
+                        `No timetable exists for ${selectedYear} Semester ${selectedSemester}. Create a new timetable?`,
                         async () => {
                             // User confirmed - proceed with generation
                             await generateTimetable(selectedYear, selectedSemester, false);
                         },
                         () => {
-                            // User cancelled - do nothing
-                            showToast('Timetable generation cancelled.', 'info');
+                            // User cancelled - do nothing (no toast)
                         }
                     );
                 }
@@ -1514,9 +1655,7 @@
             generateBtn.disabled = true;
             generateBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Generating...</span>';
             
-            if (isRegeneration) {
-                showToast('Regenerating draft timetable with fresh random assignment...', 'info');
-            }
+            // No toast notification when Generate button is clicked - only show success/error after completion
             
             try {
                 const response = await fetch(API_URLS.generate, {
@@ -2136,7 +2275,22 @@
 
         async function fetchCourses() {
             try {
-                const response = await fetch(API_URLS.courses);
+                // Get current year and semester for filtering
+                const yearSelect = document.getElementById('academicYearSelect');
+                const semesterSelect = document.getElementById('semesterSelect');
+                const selectedYear = yearSelect ? yearSelect.value : '';
+                const selectedSemester = semesterSelect ? parseInt(semesterSelect.value) : '';
+                
+                // Fetch courses with year/semester filter if API supports it
+                let url = API_URLS.courses;
+                if (selectedYear) {
+                    url += `?academic_year=${encodeURIComponent(selectedYear)}`;
+                    if (selectedSemester) {
+                        url += `&semester=${selectedSemester}`;
+                    }
+                }
+                
+                const response = await fetch(url);
                 const data = await response.json();
                 if (data.success) {
                     const returned = data.returned || data.courses.length;
@@ -2174,12 +2328,24 @@
                             </div>
                         `;
                     });
-                    showDialog('Courses', content || '<p>No courses found</p>');
+                    const panelBody = document.getElementById('coursesPanelBody');
+                    if (panelBody) {
+                        panelBody.innerHTML = content || '<p>No courses found</p>';
+                        showInlinePanel('coursesPanel');
+                    }
                 } else {
-                    showDialog('Error', `<p>${data.error || 'Failed to fetch courses'}</p>`);
+                    const panelBody = document.getElementById('coursesPanelBody');
+                    if (panelBody) {
+                        panelBody.innerHTML = `<p>${data.error || 'Failed to fetch courses'}</p>`;
+                        showInlinePanel('coursesPanel');
+                    }
                 }
             } catch (error) {
-                showDialog('Error', `<p>Failed to fetch courses: ${error.message}</p>`);
+                const panelBody = document.getElementById('coursesPanelBody');
+                if (panelBody) {
+                    panelBody.innerHTML = `<p>Failed to fetch courses: ${error.message}</p>`;
+                    showInlinePanel('coursesPanel');
+                }
             }
         }
 
@@ -2236,46 +2402,93 @@
                             </div>
                         `;
                     });
-                    showDialog('Units', content || '<p>No units found</p>');
+                    const panelBody = document.getElementById('unitsPanelBody');
+                    if (panelBody) {
+                        panelBody.innerHTML = content || '<p>No units found</p>';
+                        showInlinePanel('unitsPanel');
+                    }
                 } else {
-                    showDialog('Error', `<p>${data.error || 'Failed to fetch units'}</p>`);
+                    const panelBody = document.getElementById('unitsPanelBody');
+                    if (panelBody) {
+                        panelBody.innerHTML = `<p>${data.error || 'Failed to fetch units'}</p>`;
+                        showInlinePanel('unitsPanel');
+                    }
                 }
             } catch (error) {
-                showDialog('Error', `<p>Failed to fetch units: ${error.message}</p>`);
+                const panelBody = document.getElementById('unitsPanelBody');
+                if (panelBody) {
+                    panelBody.innerHTML = `<p>Failed to fetch units: ${error.message}</p>`;
+                    showInlinePanel('unitsPanel');
+                }
             }
         }
 
         async function fetchTeachers() {
             try {
-                const response = await fetch(API_URLS.teachers);
+                // Get current year and semester for filtering
+                const yearSelect = document.getElementById('academicYearSelect');
+                const semesterSelect = document.getElementById('semesterSelect');
+                const selectedYear = yearSelect ? yearSelect.value : '';
+                const selectedSemester = semesterSelect ? parseInt(semesterSelect.value) : '';
+                
+                // Fetch teachers with year/semester filter if API supports it
+                let url = API_URLS.teachers;
+                if (selectedYear) {
+                    url += `?academic_year=${encodeURIComponent(selectedYear)}`;
+                    if (selectedSemester) {
+                        url += `&semester=${selectedSemester}`;
+                    }
+                }
+                
+                const response = await fetch(url);
                 const data = await response.json();
                 if (data.success) {
-                    let content = `<div class="dialog-item">
-                        <div class="dialog-item-title">Total Teachers: ${data.total}</div>
+                    const totalTeachers = data.total || data.teachers?.length || 0;
+                    // LIST-style layout with count
+                    let content = `<div class="dialog-item" style="background: var(--primary-color); color: white; margin-bottom: 12px; font-weight: 600;">
+                        <div class="dialog-item-title" style="color: white;">Total Teachers Qualified: ${totalTeachers}</div>
                     </div>`;
-                    data.teachers.forEach(teacher => {
-                        content += `
-                            <div class="dialog-item">
-                                <div class="dialog-item-title">${teacher.name}</div>
-                                <div class="dialog-item-details">
-                                    <div class="dialog-item-row">
-                                        <span class="dialog-item-label">Username:</span>
-                                        <span class="dialog-item-value">${teacher.username}</span>
-                                    </div>
-                                    <div class="dialog-item-row">
-                                        <span class="dialog-item-label">Units Assigned:</span>
-                                        <span class="dialog-item-value">${teacher.units_count}</span>
+                    
+                    // Simple list layout
+                    if (data.teachers && data.teachers.length > 0) {
+                        data.teachers.forEach(teacher => {
+                            content += `
+                                <div class="dialog-item" style="margin-bottom: 8px; padding: 10px;">
+                                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                                        <div>
+                                            <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">${teacher.name || teacher.username}</div>
+                                            <div style="font-size: 12px; color: var(--text-secondary);">${teacher.username}</div>
+                                        </div>
+                                        <div style="text-align: right;">
+                                            <div style="font-size: 12px; color: var(--text-muted);">Units</div>
+                                            <div style="font-weight: 600; color: var(--primary-color);">${teacher.units_count || 0}</div>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                        `;
-                    });
-                    showDialog('Teachers', content || '<p>No teachers found</p>');
+                            `;
+                        });
+                    } else {
+                        content += '<div class="dialog-item" style="text-align: center; color: var(--text-secondary); padding: 20px;">No teachers found</div>';
+                    }
+                    
+                    const panelBody = document.getElementById('teachersPanelBody');
+                    if (panelBody) {
+                        panelBody.innerHTML = content;
+                        showInlinePanel('teachersPanel');
+                    }
                 } else {
-                    showDialog('Error', `<p>${data.error || 'Failed to fetch teachers'}</p>`);
+                    const panelBody = document.getElementById('teachersPanelBody');
+                    if (panelBody) {
+                        panelBody.innerHTML = `<p>${data.error || 'Failed to fetch teachers'}</p>`;
+                        showInlinePanel('teachersPanel');
+                    }
                 }
             } catch (error) {
-                showDialog('Error', `<p>Failed to fetch teachers: ${error.message}</p>`);
+                const panelBody = document.getElementById('teachersPanelBody');
+                if (panelBody) {
+                    panelBody.innerHTML = `<p>Failed to fetch teachers: ${error.message}</p>`;
+                    showInlinePanel('teachersPanel');
+                }
             }
         }
 
@@ -2500,16 +2713,59 @@
             return cookieValue;
         }
 
+        // Inline Panel Management
+        function showInlinePanel(panelId) {
+            // Hide all panels first
+            document.querySelectorAll('.inline-panel').forEach(panel => {
+                panel.style.display = 'none';
+            });
+            // Show requested panel
+            const panel = document.getElementById(panelId);
+            if (panel) {
+                panel.style.display = 'flex';
+            }
+        }
+
+        function hideInlinePanel(panelId) {
+            const panel = document.getElementById(panelId);
+            if (panel) {
+                panel.style.display = 'none';
+            }
+        }
+
+        // Close inline panels when clicking outside
+        document.addEventListener('click', function(event) {
+            const clickedPanel = event.target.closest('.inline-panel');
+            const clickedButton = event.target.closest('.nav-btn[data-panel]');
+            
+            if (!clickedPanel && !clickedButton) {
+                // Clicked outside - close all inline panels
+                document.querySelectorAll('.inline-panel').forEach(panel => {
+                    panel.style.display = 'none';
+                });
+            }
+        });
+
         // Navigation Button Handlers
         document.querySelectorAll('.nav-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 const text = btn.textContent.trim();
-                if (text === 'Courses') {
-                    fetchCourses();
-                } else if (text === 'Units') {
-                    fetchUnits();
-                } else if (text === 'Teachers') {
-                    fetchTeachers();
+                const panelId = btn.getAttribute('data-panel');
+                
+                if (panelId) {
+                    // Toggle inline panel
+                    const panel = document.getElementById(panelId + 'Panel');
+                    if (panel && panel.style.display === 'flex') {
+                        hideInlinePanel(panelId + 'Panel');
+                    } else {
+                        if (text === 'Courses') {
+                            fetchCourses();
+                        } else if (text === 'Units') {
+                            fetchUnits();
+                        } else if (text === 'Teachers') {
+                            fetchTeachers();
+                        }
+                    }
                 } else if (text === 'Times') {
                     showTimesDialog();
                 } else if (text === 'Classrooms') {

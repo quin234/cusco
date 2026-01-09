@@ -50,18 +50,15 @@ def dashboard(request):
         college=college
     ).values_list('academic_year', flat=True).distinct())
     
-    # Build year choices: current year, next year, and any past years with data
+    # Build year choices: all past years (if data exists), current year, and only one future year
     academic_year_choices = []
     
-    # Always include current year
+    # Current and next year strings
     current_year_str = f"{current_year}/{current_year + 1}"
-    academic_year_choices.append((current_year_str, current_year_str))
-    
-    # Include next year (one year ahead)
     next_year_str = f"{next_year}/{next_year + 1}"
-    academic_year_choices.append((next_year_str, next_year_str))
     
-    # Include past years only if they have timetable data
+    # First, add all past years (if they have timetable data)
+    past_years = []
     for year_str in sorted(existing_years, reverse=True):
         if year_str not in [current_year_str, next_year_str]:
             # Parse year to check if it's in the past
@@ -70,9 +67,18 @@ def dashboard(request):
                 if len(year_parts) == 2:
                     start_year = int(year_parts[0])
                     if start_year < current_year:
-                        academic_year_choices.append((year_str, year_str))
+                        past_years.append((year_str, year_str))
             except (ValueError, IndexError):
                 pass
+    
+    # Add past years first (sorted descending)
+    academic_year_choices.extend(sorted(past_years, key=lambda x: x[0], reverse=True))
+    
+    # Always include current year
+    academic_year_choices.append((current_year_str, current_year_str))
+    
+    # Include next year (only one future year)
+    academic_year_choices.append((next_year_str, next_year_str))
     
     # Get available semester choices
     semesters_per_year = college.semesters_per_year or 2

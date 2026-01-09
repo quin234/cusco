@@ -16,11 +16,17 @@ from collections import defaultdict
 @college_required
 @require_http_methods(["GET"])
 def api_courses(request):
-    """Get courses whose students are active"""
+    """Get courses whose students are active. Accepts academic_year and semester parameters."""
     try:
         college = request.user.college
-        current_academic_year = college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
-        current_semester = college.current_semester or 1
+        
+        # Get year and semester from request (TimeApp dropdown selection)
+        academic_year_param = request.GET.get('academic_year', '').strip()
+        semester_param = request.GET.get('semester', '').strip()
+        
+        # Use provided values or fall back to college defaults
+        current_academic_year = academic_year_param or college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
+        current_semester = int(semester_param) if semester_param and semester_param.isdigit() else (college.current_semester or 1)
         
         # Get ALL courses in the college (total)
         total_courses = CollegeCourse.objects.filter(college=college).count()
@@ -185,11 +191,17 @@ def api_units(request):
 @college_required
 @require_http_methods(["GET"])
 def api_teachers(request):
-    """Get teachers whose units appear in the filtered units list"""
+    """Get teachers whose units appear in the filtered units list. Accepts academic_year and semester parameters."""
     try:
         college = request.user.college
-        current_academic_year = college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
-        current_semester = college.current_semester or 1
+        
+        # Get year and semester from request (TimeApp dropdown selection)
+        academic_year_param = request.GET.get('academic_year', '').strip()
+        semester_param = request.GET.get('semester', '').strip()
+        
+        # Use provided values or fall back to college defaults
+        current_academic_year = academic_year_param or college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
+        current_semester = int(semester_param) if semester_param and semester_param.isdigit() else (college.current_semester or 1)
         
         # Get active courses
         active_courses = CollegeCourse.objects.filter(
@@ -447,10 +459,16 @@ def api_generate_timetable(request):
         current_academic_year = academic_year or college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
         current_semester = semester or college.current_semester or 1
         
-        # Check if a timetable already exists for this YEAR (primary key - not year+semester)
+        try:
+            current_semester = int(current_semester)
+        except (ValueError, TypeError):
+            current_semester = 1
+        
+        # Check if a timetable already exists for this YEAR + SEMESTER combination
         existing_timetable = TimeAppTimetable.objects.filter(
             college=college,
-            academic_year=current_academic_year
+            academic_year=current_academic_year,
+            semester=current_semester
         ).order_by('-status', '-created_at').first()  # Prefer published over draft, then latest
         
         if existing_timetable:
@@ -1056,11 +1074,11 @@ def api_generate_timetable(request):
 @college_required
 @require_http_methods(["GET"])
 def api_get_timetable(request):
-    """Get timetable by academic year (YEAR is primary key, not year+semester)"""
+    """Get timetable by academic year + semester combination"""
     try:
         college = request.user.college
         academic_year = request.GET.get('academic_year')
-        semester = request.GET.get('semester')  # Optional - for display only
+        semester = request.GET.get('semester')
         
         if not academic_year:
             return JsonResponse({
@@ -1068,11 +1086,26 @@ def api_get_timetable(request):
                 'error': 'academic_year is required'
             }, status=400)
         
-        # Use YEAR as primary key - get timetable for the year (not year+semester)
+        if not semester:
+            return JsonResponse({
+                'success': False,
+                'error': 'semester is required'
+            }, status=400)
+        
+        try:
+            semester = int(semester)
+        except (ValueError, TypeError):
+            return JsonResponse({
+                'success': False,
+                'error': 'semester must be a valid integer'
+            }, status=400)
+        
+        # Use YEAR + SEMESTER as primary key - get timetable for the specific year+semester combination
         # Try to get published timetable first, then draft
         timetable = TimeAppTimetable.objects.filter(
             college=college,
-            academic_year=academic_year
+            academic_year=academic_year,
+            semester=semester
         ).order_by('-status', '-created_at').first()  # 'published' comes before 'draft', then latest
         
         if timetable:
