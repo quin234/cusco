@@ -342,12 +342,12 @@
 
         /* Timetable Grid Container */
         .timetable-container {
-            flex: 1;
+            flex: 1 1 auto;
             padding: 12px;
             overflow: hidden;
             display: flex;
             flex-direction: column;
-            min-height: 0;
+            min-height: 200px;
         }
 
         .timetable-grid-wrapper {
@@ -520,38 +520,61 @@
         .failed-units-container {
             height: 120px;
             min-height: 80px;
-            max-height: 300px;
             padding: 8px 12px;
+            padding-top: 32px;
             background: var(--bg-card);
             border-top: 1px solid var(--border-color);
             overflow: hidden;
             flex-shrink: 0;
             position: relative;
-            resize: vertical;
-            cursor: ns-resize;
+            user-select: none;
+            transition: height 0.3s ease;
         }
 
-        .failed-units-resize-handle {
+        .failed-units-container.expanded {
+            height: 50vh;
+        }
+
+        .failed-units-controls {
             position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 4px;
-            background: var(--border-color);
-            cursor: ns-resize;
+            top: 8px;
+            right: 12px;
+            display: flex;
+            gap: 8px;
             z-index: 10;
-            transition: background 0.2s;
         }
 
-        .failed-units-resize-handle:hover {
-            background: var(--text-muted);
+        .failed-units-toggle-btn {
+            width: 24px;
+            height: 24px;
+            background: var(--bg-card-hover);
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            color: var(--text-secondary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            font-size: 12px;
+        }
+
+        .failed-units-toggle-btn:hover {
+            background: var(--primary-color);
+            color: white;
+            border-color: var(--primary-color);
+        }
+
+        .failed-units-toggle-btn:active {
+            transform: scale(0.95);
         }
 
         .failed-units-columns {
             display: flex;
             gap: 12px;
             height: calc(100% - 20px);
-            margin-top: 8px;
+            margin-top: 0;
+            overflow: hidden;
         }
 
         .failed-units-column {
@@ -1032,7 +1055,14 @@
 
         <!-- Failed Units Container -->
         <div class="failed-units-container" id="failedUnitsContainer">
-            <div class="failed-units-resize-handle" id="failedUnitsResizeHandle"></div>
+            <div class="failed-units-controls">
+                <button class="failed-units-toggle-btn" id="expandFailedUnitsBtn" title="Expand to half page height">
+                    <i class="fas fa-chevron-up"></i>
+                </button>
+                <button class="failed-units-toggle-btn" id="restoreFailedUnitsBtn" title="Restore to default height" style="display: none;">
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+            </div>
             <div class="failed-units-columns">
                 <div class="failed-units-column">
                     <div class="failed-units-column-title">
@@ -1161,9 +1191,10 @@
             timetableState.academicYear = selectedYear;
             timetableState.semester = selectedSemester;
             
-            // Fetch timetable from backend
+            // Fetch timetable from backend - use YEAR as primary key
             try {
-                const response = await fetch(`${API_URLS.getTimetable}?academic_year=${encodeURIComponent(selectedYear)}&semester=${selectedSemester}`, {
+                // Check for existing timetable by year only (not year+semester)
+                const response = await fetch(`${API_URLS.getTimetable}?academic_year=${encodeURIComponent(selectedYear)}`, {
                     headers: {
                         'X-CSRFToken': getCookie('csrftoken')
                     }
@@ -1270,11 +1301,81 @@
             await handleYearSemesterChange();
         })();
         
+        // Toast notification function
+        function showToast(message, type = 'info', duration = 5000) {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            
+            const icons = {
+                'success': '<i class="fas fa-check-circle toast-icon"></i>',
+                'error': '<i class="fas fa-exclamation-circle toast-icon"></i>',
+                'warning': '<i class="fas fa-exclamation-triangle toast-icon"></i>',
+                'info': '<i class="fas fa-info-circle toast-icon"></i>'
+            };
+            
+            toast.innerHTML = `
+                ${icons[type] || icons.info}
+                <div class="toast-content">${message}</div>
+                <button class="toast-close" onclick="this.parentElement.remove()">&times;</button>
+            `;
+            
+            container.appendChild(toast);
+            
+            // Trigger animation
+            setTimeout(() => toast.classList.add('show'), 10);
+            
+            // Auto remove
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 300);
+            }, duration);
+        }
+        
+        // Confirmation toast with action buttons
+        function showConfirmationToast(message, onConfirm, onCancel) {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            
+            const toast = document.createElement('div');
+            toast.className = 'toast warning';
+            toast.style.minWidth = '400px';
+            
+            toast.innerHTML = `
+                <i class="fas fa-question-circle toast-icon"></i>
+                <div class="toast-content" style="flex: 1;">
+                    <div style="margin-bottom: 12px;">${message}</div>
+                    <div style="display: flex; gap: 8px;">
+                        <button onclick="this.closest('.toast').confirmAction()" style="background: #10b981; color: white; border: none; padding: 6px 16px; border-radius: 4px; cursor: pointer; font-size: 12px;">Confirm</button>
+                        <button onclick="this.closest('.toast').cancelAction()" style="background: var(--bg-card-hover); color: var(--text-primary); border: 1px solid var(--border-color); padding: 6px 16px; border-radius: 4px; cursor: pointer; font-size: 12px;">Cancel</button>
+                    </div>
+                </div>
+            `;
+            
+            toast.confirmAction = () => {
+                toast.classList.remove('show');
+                setTimeout(() => {
+                    toast.remove();
+                    if (onConfirm) onConfirm();
+                }, 300);
+            };
+            
+            toast.cancelAction = () => {
+                toast.classList.remove('show');
+                setTimeout(() => {
+                    toast.remove();
+                    if (onCancel) onCancel();
+                }, 300);
+            };
+            
+            container.appendChild(toast);
+            setTimeout(() => toast.classList.add('show'), 10);
+        }
+        
         const generateBtn = document.getElementById('generateBtn');
         generateBtn.addEventListener('click', async () => {
-            generateBtn.disabled = true;
-            generateBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Generating...</span>';
-            
             // Get selected year and semester
             const yearSelect = document.getElementById('academicYearSelect');
             const semesterSelect = document.getElementById('semesterSelect');
@@ -1284,44 +1385,77 @@
             timetableState.academicYear = selectedYear;
             timetableState.semester = selectedSemester;
             
+            // Check if timetable already exists for this year
             try {
-                const response = await fetch(API_URLS.generate, {
-                    method: 'POST',
+                const checkResponse = await fetch(`${API_URLS.getTimetable}?academic_year=${encodeURIComponent(selectedYear)}`, {
                     headers: {
-                        'Content-Type': 'application/json',
                         'X-CSRFToken': getCookie('csrftoken')
-                    },
-                    body: JSON.stringify({
-                        academic_year: selectedYear,
-                        semester: selectedSemester,
-                        period_source: settingsState.periodSource
-                    })
+                    }
                 });
-                const data = await response.json();
+                const checkData = await checkResponse.json();
                 
-                if (data.success) {
-                    // Load timetable from backend response
-                    loadTimetableFromBackend({
-                        timetable: data.timetable,
-                        failed_units: data.failed_units || [],
-                        excluded_units: data.excluded_units || [],
-                        status: 'draft',
-                        timetable_id: data.timetable_id,
-                        days: data.days,
-                        time_slots: data.time_slots
-                    });
-                    
-                    // Show success message via toast
-                    const message = `Draft timetable generated successfully! ${data.assigned_units || 0} units assigned, ${data.failed_units?.length || 0} units failed.`;
-                    showToast(message, 'success');
-                } else {
-                    showToast(`Error: ${data.error || 'Failed to generate timetable'}`, 'error');
+                if (checkData.success && checkData.timetable && Object.keys(checkData.timetable).length > 0) {
+                    // Timetable exists - load it instead of generating
+                    loadTimetableFromBackend(checkData);
+                    showToast(`Timetable for ${selectedYear} already exists. Loaded existing timetable.`, 'info');
+                    return;
                 }
+                
+                // No timetable exists - show confirmation before creating
+                showConfirmationToast(
+                    `No timetable exists for ${selectedYear}. Do you want to create a new timetable?`,
+                    async () => {
+                        // User confirmed - proceed with generation
+                        generateBtn.disabled = true;
+                        generateBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Generating...</span>';
+                        
+                        try {
+                            const response = await fetch(API_URLS.generate, {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'X-CSRFToken': getCookie('csrftoken')
+                                },
+                                body: JSON.stringify({
+                                    academic_year: selectedYear,
+                                    semester: selectedSemester,
+                                    period_source: settingsState.periodSource
+                                })
+                            });
+                            const data = await response.json();
+                            
+                            if (data.success) {
+                                // Load timetable from backend response
+                                loadTimetableFromBackend({
+                                    timetable: data.timetable,
+                                    failed_units: data.failed_units || [],
+                                    excluded_units: data.excluded_units || [],
+                                    status: 'draft',
+                                    timetable_id: data.timetable_id,
+                                    days: data.days,
+                                    time_slots: data.time_slots
+                                });
+                                
+                                // Show success message via toast
+                                const message = `Draft timetable generated successfully! ${data.assigned_units || 0} units assigned, ${data.failed_units?.length || 0} units failed.`;
+                                showToast(message, 'success');
+                            } else {
+                                showToast(`Error: ${data.error || 'Failed to generate timetable'}`, 'error');
+                            }
+                        } catch (error) {
+                            showToast(`Error: ${error.message}`, 'error');
+                        } finally {
+                            generateBtn.disabled = false;
+                            generateBtn.innerHTML = '<i class="fas fa-plus"></i> <span>GENERATE NEW</span>';
+                        }
+                    },
+                    () => {
+                        // User cancelled - do nothing
+                        showToast('Timetable generation cancelled.', 'info');
+                    }
+                );
             } catch (error) {
-                showToast(`Error: ${error.message}`, 'error');
-            } finally {
-                generateBtn.disabled = false;
-                generateBtn.innerHTML = '<i class="fas fa-plus"></i> <span>GENERATE NEW</span>';
+                showToast(`Error checking for existing timetable: ${error.message}`, 'error');
             }
         });
         
@@ -2271,6 +2405,36 @@
                 }
             });
         });
+
+        // Failed Units Toggle Controls
+        (function() {
+            const expandBtn = document.getElementById('expandFailedUnitsBtn');
+            const restoreBtn = document.getElementById('restoreFailedUnitsBtn');
+            const failedContainer = document.getElementById('failedUnitsContainer');
+            
+            if (!expandBtn || !restoreBtn || !failedContainer) {
+                return;
+            }
+            
+            const DEFAULT_HEIGHT = 120; // Default compact height in pixels
+            
+            // Expand to half page height
+            expandBtn.addEventListener('click', function() {
+                const halfPageHeight = window.innerHeight / 2;
+                failedContainer.style.height = halfPageHeight + 'px';
+                failedContainer.classList.add('expanded');
+                expandBtn.style.display = 'none';
+                restoreBtn.style.display = 'flex';
+            });
+            
+            // Restore to default height
+            restoreBtn.addEventListener('click', function() {
+                failedContainer.style.height = DEFAULT_HEIGHT + 'px';
+                failedContainer.classList.remove('expanded');
+                expandBtn.style.display = 'flex';
+                restoreBtn.style.display = 'none';
+            });
+        })();
 
         // Initialize
         updateTimetableHeaders();

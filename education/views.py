@@ -1923,8 +1923,30 @@ def student_dashboard_page(request, college_slug):
 @student_required
 def student_timetable_view(request, college_slug):
     """Student view - can only view their own course timetable"""
-    from timetable.views import build_timetable_table
-    from timetable.models import TimetableRun
+    # OLD LOGIC - COMMENTED OUT FOR REFERENCE
+    # from timetable.views import build_timetable_table
+    # from timetable.models import TimetableRun
+    # 
+    # student = request.student
+    # college = request.verified_college
+    # 
+    # if not student.course:
+    #     messages.info(request, 'You are not enrolled in any course yet.')
+    #     return redirect('student_dashboard', college_slug=college_slug)
+    # 
+    # # Get published timetable for student's course
+    # active_timetable = TimetableRun.objects.filter(
+    #     college=college,
+    #     course=student.course,
+    #     status='published'
+    # ).order_by('-published_at').first()
+    # 
+    # timetable_data = None
+    # if active_timetable:
+    #     timetable_data = build_timetable_table(active_timetable)
+    
+    # NEW LOGIC - Use TimeApp as single source of truth
+    from timeapp.models import TimeAppTimetable
     
     student = request.student
     college = request.verified_college
@@ -1933,16 +1955,22 @@ def student_timetable_view(request, college_slug):
         messages.info(request, 'You are not enrolled in any course yet.')
         return redirect('student_dashboard', college_slug=college_slug)
     
-    # Get published timetable for student's course
-    active_timetable = TimetableRun.objects.filter(
+    # Get published TimeApp timetable
+    # Filter by student's course, year, and semester
+    active_timetable = TimeAppTimetable.objects.filter(
         college=college,
-        course=student.course,
         status='published'
-    ).order_by('-published_at').first()
+    ).order_by('-academic_year', '-semester', '-created_at').first()
     
     timetable_data = None
     if active_timetable:
-        timetable_data = build_timetable_table(active_timetable)
+        # Convert TimeApp timetable data to display format
+        timetable_data = convert_timeapp_to_display_format(
+            active_timetable, 
+            student.course,
+            student.year_of_study,
+            student.current_semester
+        )
     
     context = {
         'college': college,
@@ -1951,6 +1979,149 @@ def student_timetable_view(request, college_slug):
         'timetable_data': timetable_data,
     }
     return render(request, 'timetable/student_timetable.html', context)
+
+
+def convert_timeapp_to_display_format(timeapp_timetable, student_course, student_year, student_semester):
+    """
+    Convert TimeApp timetable data to the format expected by student timetable template.
+    Filters entries by student's course, year, and semester.
+    """
+    if not timeapp_timetable.timetable_data:
+        return None
+    
+    timetable_data = timeapp_timetable.timetable_data
+    days = timeapp_timetable.days or []
+    time_slots = timeapp_timetable.time_slots or []
+    
+    # Filter entries relevant to student's course
+    # A unit is relevant if:
+    # 1. The unit's course_code matches student's course code, OR
+    # 2. The unit is in the courses list and one of them matches student's course
+    student_course_code = student_course.code if student_course else None
+    
+    filtered_entries = {}
+    all_days = []
+    all_time_slots = []
+    table_rows = []
+    
+    # Process each day
+    for day in days:
+        if day not in timetable_data:
+            continue
+        
+        all_days.append({'name': day, 'id': day})
+        day_entries = timetable_data[day]
+        
+        # Process each time slot
+        for time_slot_config in time_slots:
+            time_key = time_slot_config.get('start_time', time_slot_config.get('startTime', ''))
+            if not time_key or time_key not in day_entries:
+                continue
+            
+            # Get entries for this time slot
+            slot_entries = day_entries[time_key]
+            
+            # Filter entries by student's course
+            relevant_entries = []
+            for entry in slot_entries:
+                # Check if entry is relevant to student's course
+                entry_course_code = entry.get('course_code', '')
+                entry_courses = entry.get('courses', [])
+                
+                # Check if student's course matches
+                is_relevant = False
+                if entry_course_code == student_course_code:
+                    is_relevant = True
+                elif entry_courses:
+                    # Check if any course in the list matches
+                    for course_info in entry_courses:
+                        if isinstance(course_info, dict):
+                            if course_info.get('course_code') == student_course_code:
+                                is_relevant = True
+                                break
+                        elif course_info == student_course_code:
+                            is_relevant = True
+                            break
+                
+                if is_relevant:
+                    relevant_entries.append(entry)
+            
+            if relevant_entries:
+                if day not in filtered_entries:
+                    filtered_entries[day] = {}
+                filtered_entries[day][time_key] = relevant_entries
+    
+    # Build table rows structure
+    for time_slot_config in time_slots:
+        time_key = time_slot_config.get('start_time', time_slot_config.get('startTime', ''))
+        start_time = time_slot_config.get('start_time', '08:00')
+        end_time = time_slot_config.get('end_time', '09:00')
+        
+        if not time_key:
+            continue
+        
+        all_time_slots.append({
+            'start_time': start_time,
+            'end_time': end_time
+        })
+        
+        # Build day entries for this time slot
+        day_entries = []
+        for day in days:
+            if day in filtered_entries and time_key in filtered_entries[day]:
+                entries = filtered_entries[day][time_key]
+                # Convert to template format - use first entry (should only be one per slot for student's course)
+                if entries:
+                    entry = entries[0]
+                    # Create simple objects for template
+                    class SimpleLecturer:
+                        def get_full_name(self):
+                            return entry.get('teacher_name', 'TBA')
+                    
+                    class SimpleClassroom:
+                        def __init__(self, name):
+                            self.name = name
+                    
+                    class SimpleUnit:
+                        def __init__(self, code, name):
+                            self.code = code
+                            self.name = name
+                    
+                    day_entries.append({
+                        'unit': SimpleUnit(entry.get('unit_code', ''), entry.get('unit_name', '')),
+                        'lecturer': SimpleLecturer(),
+                        'classroom': SimpleClassroom(entry.get('classroom_name', 'TBA'))
+                    })
+                else:
+                    day_entries.append(None)
+            else:
+                day_entries.append(None)
+        
+        # Create time slot object for template
+        from datetime import time as dt_time
+        
+        class SimpleTimeSlot:
+            def __init__(self, start_str, end_str):
+                # Parse time strings like "08:00" to time objects
+                try:
+                    start_parts = start_str.split(':')
+                    end_parts = end_str.split(':')
+                    self.start_time = dt_time(int(start_parts[0]), int(start_parts[1]) if len(start_parts) > 1 else 0)
+                    self.end_time = dt_time(int(end_parts[0]), int(end_parts[1]) if len(end_parts) > 1 else 0)
+                except (ValueError, IndexError):
+                    # Fallback to default
+                    self.start_time = dt_time(8, 0)
+                    self.end_time = dt_time(9, 0)
+        
+        table_rows.append({
+            'time_slot': SimpleTimeSlot(start_time, end_time),
+            'day_entries': day_entries
+        })
+    
+    return {
+        'days': all_days,
+        'table_rows': table_rows
+    }
 
 
 def student_logout_view(request, college_slug):

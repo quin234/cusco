@@ -5256,151 +5256,304 @@ def api_timetable_detail(request, college_slug, pk):
 @csrf_exempt
 @require_http_methods(["GET"])
 def api_student_timetable(request, college_slug):
-    """API endpoint for student's timetable - returns course-specific or general (grid or image)"""
+    """API endpoint for student's timetable - uses TimeApp as single source of truth"""
     error_response, student, college = verify_student_access(request, college_slug)
     if error_response:
         return error_response
     
-    # Get current academic year and semester from college settings (defaults)
-    current_academic_year = getattr(college, 'current_academic_year', None) or None
-    current_semester = getattr(college, 'current_semester', None) or None
+    # OLD LOGIC - COMMENTED OUT FOR REFERENCE
+    # # Get current academic year and semester from college settings (defaults)
+    # current_academic_year = getattr(college, 'current_academic_year', None) or None
+    # current_semester = getattr(college, 'current_semester', None) or None
+    # 
+    # # Get optional filters (default to current if not provided)
+    # academic_year_param = request.GET.get('academic_year', '').strip()
+    # semester_param = request.GET.get('semester', '').strip()
+    # 
+    # # Use provided filters, or fall back to student's current semester, then college settings, or None
+    # academic_year = academic_year_param if academic_year_param else (current_academic_year if current_academic_year else None)
+    # 
+    # # Priority: provided param > student's current_semester > college's current_semester > None
+    # if semester_param:
+    #     semester_str = semester_param
+    # elif hasattr(student, 'current_semester') and student.current_semester:
+    #     semester_str = str(student.current_semester)
+    # elif current_semester:
+    #     semester_str = str(current_semester)
+    # else:
+    #     semester_str = None
+    # 
+    # semester = None
+    # if semester_str:
+    #     try:
+    #         semester = int(semester_str)
+    #     except (ValueError, TypeError):
+    #         semester = None
+    # 
+    # # Priority: 1. Course-specific for student's course, 2. General timetable
+    # timetable = None
+    # 
+    # # Try to get course-specific timetable first
+    # if student.course:
+    #     query = CollegeTimetable.objects.filter(
+    #         college=college,
+    #         course=student.course,
+    #         is_active=True
+    #     )
+    #     
+    #     if academic_year:
+    #         query = query.filter(academic_year=academic_year)
+    #     if semester:
+    #         query = query.filter(semester=semester)
+    #     
+    #     timetable = query.order_by('-uploaded_at').first()
+    # 
+    # # If no course-specific found, get general timetable
+    # if not timetable:
+    #     query = CollegeTimetable.objects.filter(
+    #         college=college,
+    #         course__isnull=True,
+    #         is_active=True
+    #     )
+    #     
+    #     if academic_year:
+    #         query = query.filter(academic_year=academic_year)
+    #     if semester:
+    #         query = query.filter(semester=semester)
+    #     
+    #     timetable = query.order_by('-uploaded_at').first()
+    # 
+    # # Check for published TimetableRun first (structured/grid timetable)
+    # from timetable.models import TimetableRun, TimetableEntry
+    # timetable_run = None
+    # 
+    # if student.course:
+    #     query = TimetableRun.objects.filter(
+    #         college=college,
+    #         course=student.course,
+    #         status='published'
+    #     )
+    #     if academic_year:
+    #         query = query.filter(academic_year=academic_year)
+    #     if semester:
+    #         query = query.filter(semester=semester)
+    #     timetable_run = query.order_by('-published_at').first()
+    # 
+    # if not timetable_run:
+    #     query = TimetableRun.objects.filter(
+    #         college=college,
+    #         course__isnull=True,
+    #         status='published'
+    #     )
+    #     if academic_year:
+    #         query = query.filter(academic_year=academic_year)
+    #     if semester:
+    #         query = query.filter(semester=semester)
+    #     timetable_run = query.order_by('-published_at').first()
+    # 
+    # # If structured timetable exists, return grid data
+    # if timetable_run:
+    #     from timetable.views import build_timetable_table
+    #     timetable_data = build_timetable_table(timetable_run)
+    #     
+    #     # Serialize for JSON
+    #     table_rows = []
+    #     for row in timetable_data['table_rows']:
+    #         day_entries = []
+    #         for entry in row['day_entries']:
+    #             if entry:
+    #                 day_entries.append({
+    #                     'unit_code': entry.unit.code,
+    #                     'unit_name': entry.unit.name,
+    #                     'course_name': entry.course.name,
+    #                     'lecturer_name': entry.lecturer.get_full_name() if entry.lecturer else 'TBA',
+    #                     'classroom_name': entry.classroom.name if entry.classroom else 'TBA',
+    #                 })
+    #             else:
+    #                 day_entries.append(None)
+    #         table_rows.append({
+    #             'time_slot_start': row['time_slot'].start_time.strftime('%H:%M'),
+    #             'time_slot_end': row['time_slot'].end_time.strftime('%H:%M'),
+    #             'day_entries': day_entries
+    #         })
+    #     
+    #     return JsonResponse({
+    #         'timetable_type': 'grid',
+    #         'course_name': timetable_run.course.name if timetable_run.course else None,
+    #         'academic_year': timetable_run.academic_year,
+    #         'semester': timetable_run.semester,
+    #         'days': [{'id': d.id, 'name': d.name} for d in timetable_data['days']],
+    #         'table_rows': table_rows,
+    #         'image_url': None,
+    #     })
+    # 
+    # if not timetable:
+    #     return JsonResponse({
+    #         'timetable_type': None,
+    #         'message': 'No timetable has been published yet.'
+    #     })
+    # 
+    # return JsonResponse({
+    #     'timetable_type': timetable.get_timetable_type(),
+    #     'course_name': timetable.course.name if timetable.course else None,
+    #     'image_url': timetable.get_file_url(),
+    #     'academic_year': timetable.academic_year,
+    #     'semester': timetable.semester,
+    #     'description': timetable.description,
+    #     'uploaded_at': timetable.uploaded_at.strftime('%Y-%m-%d %H:%M:%S') if timetable.uploaded_at else None
+    # })
     
-    # Get optional filters (default to current if not provided)
+    # NEW LOGIC - Use TimeApp as single source of truth
+    from timeapp.models import TimeAppTimetable
+    
+    if not student.course:
+        return JsonResponse({
+            'timetable_type': None,
+            'message': 'You are not enrolled in any course yet.'
+        })
+    
+    # Get optional filters
     academic_year_param = request.GET.get('academic_year', '').strip()
     semester_param = request.GET.get('semester', '').strip()
     
-    # Use provided filters, or fall back to student's current semester, then college settings, or None
-    academic_year = academic_year_param if academic_year_param else (current_academic_year if current_academic_year else None)
+    # Get published TimeApp timetable
+    query = TimeAppTimetable.objects.filter(
+        college=college,
+        status='published'
+    )
     
-    # Priority: provided param > student's current_semester > college's current_semester > None
+    if academic_year_param:
+        query = query.filter(academic_year=academic_year_param)
     if semester_param:
-        semester_str = semester_param
-    elif hasattr(student, 'current_semester') and student.current_semester:
-        semester_str = str(student.current_semester)
-    elif current_semester:
-        semester_str = str(current_semester)
-    else:
-        semester_str = None
-    
-    semester = None
-    if semester_str:
         try:
-            semester = int(semester_str)
+            semester = int(semester_param)
+            query = query.filter(semester=semester)
         except (ValueError, TypeError):
-            semester = None
+            pass
     
-    # Priority: 1. Course-specific for student's course, 2. General timetable
-    timetable = None
+    # Get latest published timetable
+    timeapp_timetable = query.order_by('-academic_year', '-semester', '-created_at').first()
     
-    # Try to get course-specific timetable first
-    if student.course:
-        query = CollegeTimetable.objects.filter(
-            college=college,
-            course=student.course,
-            is_active=True
-        )
-        
-        if academic_year:
-            query = query.filter(academic_year=academic_year)
-        if semester:
-            query = query.filter(semester=semester)
-        
-        timetable = query.order_by('-uploaded_at').first()
-    
-    # If no course-specific found, get general timetable
-    if not timetable:
-        query = CollegeTimetable.objects.filter(
-            college=college,
-            course__isnull=True,
-            is_active=True
-        )
-        
-        if academic_year:
-            query = query.filter(academic_year=academic_year)
-        if semester:
-            query = query.filter(semester=semester)
-        
-        timetable = query.order_by('-uploaded_at').first()
-    
-    # Check for published TimetableRun first (structured/grid timetable)
-    from timetable.models import TimetableRun, TimetableEntry
-    timetable_run = None
-    
-    if student.course:
-        query = TimetableRun.objects.filter(
-            college=college,
-            course=student.course,
-            status='published'
-        )
-        if academic_year:
-            query = query.filter(academic_year=academic_year)
-        if semester:
-            query = query.filter(semester=semester)
-        timetable_run = query.order_by('-published_at').first()
-    
-    if not timetable_run:
-        query = TimetableRun.objects.filter(
-            college=college,
-            course__isnull=True,
-            status='published'
-        )
-        if academic_year:
-            query = query.filter(academic_year=academic_year)
-        if semester:
-            query = query.filter(semester=semester)
-        timetable_run = query.order_by('-published_at').first()
-    
-    # If structured timetable exists, return grid data
-    if timetable_run:
-        from timetable.views import build_timetable_table
-        timetable_data = build_timetable_table(timetable_run)
-        
-        # Serialize for JSON
-        table_rows = []
-        for row in timetable_data['table_rows']:
-            day_entries = []
-            for entry in row['day_entries']:
-                if entry:
-                    day_entries.append({
-                        'unit_code': entry.unit.code,
-                        'unit_name': entry.unit.name,
-                        'course_name': entry.course.name,
-                        'lecturer_name': entry.lecturer.get_full_name() if entry.lecturer else 'TBA',
-                        'classroom_name': entry.classroom.name if entry.classroom else 'TBA',
-                    })
-                else:
-                    day_entries.append(None)
-            table_rows.append({
-                'time_slot_start': row['time_slot'].start_time.strftime('%H:%M'),
-                'time_slot_end': row['time_slot'].end_time.strftime('%H:%M'),
-                'day_entries': day_entries
-            })
-        
-        return JsonResponse({
-            'timetable_type': 'grid',
-            'course_name': timetable_run.course.name if timetable_run.course else None,
-            'academic_year': timetable_run.academic_year,
-            'semester': timetable_run.semester,
-            'days': [{'id': d.id, 'name': d.name} for d in timetable_data['days']],
-            'table_rows': table_rows,
-            'image_url': None,
-        })
-    
-    if not timetable:
+    if not timeapp_timetable:
         return JsonResponse({
             'timetable_type': None,
             'message': 'No timetable has been published yet.'
         })
     
+    # Convert TimeApp timetable data to display format
+    # Filter by student's course, year, and semester
+    timetable_data = convert_timeapp_to_api_format(
+        timeapp_timetable,
+        student.course,
+        student.year_of_study,
+        student.current_semester
+    )
+    
+    if not timetable_data or not timetable_data.get('table_rows'):
+        return JsonResponse({
+            'timetable_type': None,
+            'message': 'No timetable entries found for your course.'
+        })
+    
     return JsonResponse({
-        'timetable_type': timetable.get_timetable_type(),
-        'course_name': timetable.course.name if timetable.course else None,
-        'image_url': timetable.get_file_url(),
-        'academic_year': timetable.academic_year,
-        'semester': timetable.semester,
-        'description': timetable.description,
-        'uploaded_at': timetable.uploaded_at.strftime('%Y-%m-%d %H:%M:%S') if timetable.uploaded_at else None
+        'timetable_type': 'grid',
+        'course_name': student.course.name if student.course else None,
+        'academic_year': timeapp_timetable.academic_year,
+        'semester': timeapp_timetable.semester,
+        'days': timetable_data['days'],
+        'table_rows': timetable_data['table_rows'],
+        'image_url': None,
     })
+
+
+def convert_timeapp_to_api_format(timeapp_timetable, student_course, student_year, student_semester):
+    """
+    Convert TimeApp timetable data to API format for student dashboard.
+    Filters entries by student's course, year, and semester.
+    """
+    if not timeapp_timetable.timetable_data:
+        return None
+    
+    timetable_data = timeapp_timetable.timetable_data
+    days = timeapp_timetable.days or []
+    time_slots = timeapp_timetable.time_slots or []
+    
+    # Filter entries relevant to student's course
+    student_course_code = student_course.code if student_course else None
+    
+    # Build days list
+    days_list = [{'id': day, 'name': day} for day in days]
+    
+    # Build table rows
+    table_rows = []
+    
+    for time_slot_config in time_slots:
+        time_key = time_slot_config.get('start_time', time_slot_config.get('startTime', ''))
+        start_time = time_slot_config.get('start_time', '08:00')
+        end_time = time_slot_config.get('end_time', '09:00')
+        
+        if not time_key:
+            continue
+        
+        # Build day entries for this time slot
+        day_entries = []
+        
+        for day in days:
+            if day not in timetable_data:
+                day_entries.append(None)
+                continue
+            
+            day_data = timetable_data[day]
+            if time_key not in day_data:
+                day_entries.append(None)
+                continue
+            
+            slot_entries = day_data[time_key]
+            
+            # Filter entries by student's course
+            relevant_entry = None
+            for entry in slot_entries:
+                # Check if entry is relevant to student's course
+                entry_course_code = entry.get('course_code', '')
+                entry_courses = entry.get('courses', [])
+                
+                # Check if student's course matches
+                is_relevant = False
+                if entry_course_code == student_course_code:
+                    is_relevant = True
+                elif entry_courses:
+                    # Check if any course in the list matches (for shared units)
+                    for course_info in entry_courses:
+                        if isinstance(course_info, dict):
+                            if course_info.get('course_code') == student_course_code:
+                                is_relevant = True
+                                break
+                        elif course_info == student_course_code:
+                            is_relevant = True
+                            break
+                
+                if is_relevant:
+                    relevant_entry = {
+                        'unit_code': entry.get('unit_code', ''),
+                        'unit_name': entry.get('unit_name', ''),
+                        'course_name': entry.get('course_name', ''),
+                        'lecturer_name': entry.get('teacher_name', 'TBA'),
+                        'classroom_name': entry.get('classroom_name', 'TBA'),
+                    }
+                    break  # Use first matching entry
+            
+            day_entries.append(relevant_entry)
+        
+        table_rows.append({
+            'time_slot_start': start_time,
+            'time_slot_end': end_time,
+            'day_entries': day_entries
+        })
+    
+    return {
+        'days': days_list,
+        'table_rows': table_rows
+    }
 
 
 @csrf_exempt

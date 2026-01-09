@@ -878,3 +878,307 @@ Show:
 
    * Show the **total failed units count** after the text Excluded Before Generation and Failed After Generation Started
 
+
+---
+
+**Prompt: Fix Adjustable Height for Failed Units Section**
+
+Investigate and fix the **failed units section height adjustment** so it works as intended.
+
+### Requirements
+
+1. The failed units section must be **resizable vertically** (drag up/down).
+2. Resizing the failed section must:
+
+   * **Not deform or resize** the timetable grid.
+   * **Not overlap** the timetable grid.
+3. The timetable grid must remain **fixed in height and position**.
+4. The failed section must:
+
+   * Expand upward or downward within its container.
+   * Respect min-height and max-height limits.
+5. Both failed columns must remain:
+
+   * Independently scrollable.
+   * Fully usable after resizing.
+
+### Investigation Points
+
+* Verify the parent container uses **flex or grid correctly**.
+* Ensure `overflow-y` is set on the failed section columns, not the parent.
+* Confirm resize logic is not blocked by fixed heights or `overflow: hidden`.
+* Ensure drag handler updates height state correctly.
+
+### Expected Result
+
+* User can resize the failed section smoothly.
+* Timetable grid remains stable.
+* No layout breakage or scroll locking occurs.
+
+---
+
+**Prompt: Fix Failed Units Section Height Control**
+
+1. **Remove Current Resize / Scroll Logic**
+
+   * Remove the existing adjustable scroll or drag-resize implementation for the failed units section.
+   * Do not rely on CSS resize handles.
+
+2. **Replace With Toggle Controls**
+
+   * Add a **caret ( ^ ) button** at the top-right of the failed units section.
+   * Add a second control to **restore** the section to its original height.
+
+3. **Behavior**
+
+   * On clicking **^**:
+
+     * Expand the failed units section to **half of the page height**.
+   * On clicking the restore control:
+
+     * Collapse the section back to its default compact height.
+   * This action must be **instant and deterministic** (no drag interaction).
+
+4. **Layout Constraints**
+
+   * Expanding or collapsing the failed section **must not affect**:
+
+     * The timetable grid size
+     * Column widths
+     * Header, navigation, or other dashboard sections
+   * Only the failed section height should change.
+
+5. **Scrolling**
+
+   * When expanded:
+
+     * Each failed column remains **independently scrollable**.
+   * When collapsed:
+
+     * Content remains accessible via scroll within the section.
+
+6. **Visual Consistency**
+
+   * Maintain dark theme styling.
+   * Keep unit cards compact and unchanged.
+
+**Expected Result**
+
+* Failed section reliably expands to half-page height on click.
+* No layout deformation elsewhere.
+* User has full control without drag or resize bugs.
+
+---
+
+
+---
+
+**Prompt: Update Timetable Algorithm – Active Student Definition**
+
+Update the timetable generation algorithm to redefine **active students** and strictly control which data is used in unit eligibility.
+
+### 1. Definition of Active Student
+
+A student is considered **active** if **all** of the following are true:
+
+* The student is **not suspended**
+* The student has **signed in for the semester**
+* The student has a **current year and semester**
+* The student’s **year and semester match the year and semester of the unit**
+* The unit’s **year and semester match the course unit definition OR UNIT YEAR SEMESTER DEFINITION AS DEFINED IN THE TIMEAPP SETTINGS**
+
+### 2. Unit Eligibility Rules
+
+A unit is eligible for timetable generation **only if**:
+
+* It is assigned to a course
+* It has an assigned lecturer
+* It has **at least one active student** as defined above
+* The unit’s **year and semester match the students’ year and semester**
+
+### 3. Explicit Exclusions
+
+* **Do not use enrollments table** for determining active students
+* **Do not use the year/semester defined in the Time app** for filtering units or students
+* The Time app year/semester is **for saving and display only**, not for eligibility logic
+
+### 4. Conflict Handling
+
+* Units failing any of the above checks must be placed in **Excluded Before Generation**
+* Store the exact exclusion reason per unit for tooltip display
+
+### 5. Validation
+
+* Ensure:
+
+  * Units in the timetable grid + units in both failed sections = total units evaluated
+  * No unit appears in more than one category
+  *A UNIT IN MORE THAT ONE COURSE SHOULD BE CONSIDERED AS ONE UNIT
+
+**Expected Result**
+
+* Only units with real, currently active students are scheduled
+* Generation logic reflects actual academic activity
+* Timetable data remains consistent and auditable
+
+---
+
+---
+
+**Prompt: Switch Student Timetable to Use TimeApp Data**
+
+1. **Disable Existing Logic**
+
+   * Comment out the current student timetable generation and display logic.
+   * Do not delete it; keep it commented for reference.
+
+2. **Use TimeApp as Source**
+
+   * Use the **TimeApp timetable records** as the **single source of truth** for student timetables.
+   * Ensure records are fetched **per course**.
+
+3. **Course-Based Records**
+
+   * For each course:
+
+     * Retrieve all timetable records associated with that course.
+     * Include shared units (units used by multiple courses) correctly.
+
+4. **Student Timetable Display**
+
+   * In the **Student Timetable section**:
+
+     * Display the timetable based strictly on:
+
+       * Student’s course
+       * Student’s year
+       * Student’s semester
+   * Do not regenerate or recompute the timetable here—**read-only display**.
+
+5. **Data Consistency**
+
+   * Ensure:
+
+     * Students only see timetable entries relevant to their course/year/semester.
+     * No timetable data is mixed across unrelated courses.
+
+6. **Availability**
+
+     * STUDENTS TIMETABLE SECTION
+
+**Expected Result**
+
+* Student timetable reflects exactly what was generated and saved in TimeApp.
+* No duplicate logic for timetable computation.
+* Clear separation between timetable generation (admin) and timetable consumption (students).
+
+---
+
+
+---
+
+**Prompt: Timetable Loading and Creation Logic Using TimeApp Year**
+
+1. **Primary Year Source**
+
+   * Use the **Year selected/defined in the TimeApp** as the primary key when loading a timetable.
+
+2. **On Load / Refresh**
+
+   * Before generating a new timetable:
+
+     * **Check the database** for an existing timetable for the selected year.
+   * If a timetable **exists**:
+
+     * Load and display it immediately.
+     * **Do not generate a new timetable**.
+   * If a timetable **does not exist**:
+
+     * Prompt for confirmation (use toast, not JS confirm).
+     * Only after confirmation, allow timetable generation.
+
+3. **Timetable Creation Control**
+
+   * Prevent automatic creation of new timetables on load or refresh.
+   * New timetable creation must only happen after:
+
+     * No timetable exists for the selected year
+     * User explicitly confirms creation
+
+4. **Year Change Behavior**
+
+   * When the year is changed in the TimeApp:
+
+     * Reload timetable data for the selected year.
+     * If none exists, follow the same confirmation-before-create flow.
+
+5. **Student Selection Rule (Year-Based)**
+
+   * When loading or generating a timetable for a year:
+
+     * Fetch **all students who have signed in for that year**.
+     * **Do not filter by semester** at this stage.
+
+6. **Expected Result**
+
+   * One timetable per year unless explicitly regenerated.
+   * Existing data is always reused when available.
+   * No accidental overwriting of timetables.
+   * Student pool is correctly scoped by academic year only.
+
+---
+
+---
+
+**Prompt: Timetable Refresh, Year/Semester Handling, and Unit Inclusion Rules**
+
+1. **Timetable Loading on Refresh or Year/Semester Change**
+
+   * Always attempt to **fetch the timetable from the database** for the selected academic year and semester.
+   * If **no timetable exists**:
+
+     * Display an empty timetable **grid only**.
+     * Populate the **unit section** with all units that should be included in generation.
+
+2. **Draft Timetable Regeneration**
+
+   * If the fetched timetable **exists and is DRAFT**:
+
+     * Allow **regeneration**.
+     * Use **fresh random unit assignment** to available slots.
+     * Show a **toast notification** when regeneration starts and completes.
+
+3. **Default Year and Semester**
+
+   * On first load:
+
+     * Default year and semester are set to **current academic year and semester defined in college settings**.
+   * **Do not allow future year selection** beyond next academic year.
+   * Only show **past years if data exists in the database**.
+
+4. **Student Filtering for Units**
+
+   * Include a unit for timetable calculation **only if**:
+
+     * `student.year == selected year in TimeApp dropdown`
+     * `student.semester == semester defined in TimeApp settings`
+   * If the unit meets the above criteria but **timetable is not yet generated**, mark it with a **critical icon** on its unit card.
+
+5. **Unit Section / Display**
+
+   * **All units included in the timetable calculation** must appear in the **unit section**.
+   * Units in the timetable grid must **match units displayed in the unit section** for consistency.
+
+6. **UI / Dropdown**
+
+   * Remove any **hardcoded year dropdown data**.
+   * Populate year and semester dropdown dynamically based on **available data and current academic year constraints**.
+
+7. **Expected Result**
+
+   * Timetable always reflects the **database for the selected year/semester**.
+   * Draft timetables can be regenerated safely with random assignment.
+   * Units are filtered and displayed consistently.
+   * Critical icon highlights units eligible for generation but not yet scheduled.
+
+---

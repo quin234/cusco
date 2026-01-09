@@ -6,7 +6,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 from education.middleware import college_required
-from education.models import CollegeCourse, CollegeUnit, CollegeCourseUnit, Student, CustomUser, College, Enrollment
+from education.models import CollegeCourse, CollegeUnit, CollegeCourseUnit, Student, CustomUser, College, StudentSemesterSignIn
 from .models import TimeAppTimeConfig, TimeAppClassroom, TimeAppTimetable
 import json
 from collections import defaultdict
@@ -437,33 +437,33 @@ def api_generate_timetable(request):
         current_academic_year = academic_year or college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
         current_semester = semester or college.current_semester or 1
         
-        # Check if a published timetable already exists for this year/semester
-        existing_published = TimeAppTimetable.objects.filter(
+        # Check if a timetable already exists for this YEAR (primary key - not year+semester)
+        existing_timetable = TimeAppTimetable.objects.filter(
             college=college,
-            academic_year=current_academic_year,
-            semester=current_semester,
-            status='published'
-        ).first()
+            academic_year=current_academic_year
+        ).order_by('-status', '-created_at').first()  # Prefer published over draft, then latest
         
-        if existing_published:
-            return JsonResponse({
-                'success': False,
-                'error': f'A published timetable already exists for {current_academic_year} Semester {current_semester}. Cannot create a new draft.'
-            }, status=400)
-        
-        # Get or create draft timetable (update if exists, create if not)
-        timetable_obj, created = TimeAppTimetable.objects.get_or_create(
-            college=college,
-            academic_year=current_academic_year,
-            semester=current_semester,
-            status='draft',
-            defaults={
-                'timetable_data': {},
-                'failed_units': [],
-                'days': [],
-                'time_slots': []
-            }
-        )
+        if existing_timetable:
+            if existing_timetable.status == 'published':
+                return JsonResponse({
+                    'success': False,
+                    'error': f'A published timetable already exists for {current_academic_year}. Cannot create a new timetable. Please use the existing timetable or unpublish it first.'
+                }, status=400)
+            else:
+                # Draft exists - update it instead of creating new
+                timetable_obj = existing_timetable
+        else:
+            # No timetable exists - create new draft
+            timetable_obj = TimeAppTimetable.objects.create(
+                college=college,
+                academic_year=current_academic_year,
+                semester=current_semester,
+                status='draft',
+                timetable_data={},
+                failed_units=[],
+                days=[],
+                time_slots=[]
+            )
         
         # Get time configuration
         time_config, _ = TimeAppTimeConfig.objects.get_or_create(college=college)
@@ -501,40 +501,104 @@ def api_generate_timetable(request):
                 'error': 'No classrooms defined. Please define at least one classroom in the Classrooms section.'
             }, status=400)
         
+        # Helper function to check if a student is active according to new definition
+        def is_student_active_for_unit(student, unit, course_unit, period_source, college):
+            """
+            Check if student is active for a unit based on strict criteria:
+            1. Student is NOT suspended
+            2. Student has signed in for the semester
+            3. Student has current year and semester
+            4. Student's year and semester match the unit's year and semester
+            5. Unit's year and semester match the course unit definition
+            """
+            # Check 1: Student is not suspended
+            if student.status == 'suspended':
+                return False, 'Student is suspended'
+            
+            # Check 2 & 3: Student has signed in for semester and has current year/semester
+            if not student.current_semester or not student.year_of_study:
+                return False, 'Student missing current year or semester'
+            
+            # Determine which year and semester to use based on period_source
+            if period_source == 'unit':
+                # Use unit's year and semester
+                required_year = unit.year
+                required_semester = unit.semester
+            else:
+                # Use course unit's year and semester
+                required_year = course_unit.year_of_study
+                required_semester = course_unit.semester
+            
+            # Check 4: Student's year and semester match unit's year and semester
+            if student.year_of_study != required_year or student.current_semester != required_semester:
+                return False, f'Student year/semester ({student.year_of_study}/{student.current_semester}) does not match unit ({required_year}/{required_semester})'
+            
+            # Check 5: Unit's year and semester match course unit definition OR unit year/semester definition as defined in TimeApp settings
+            # When period_source == 'unit': Use unit's own year/semester (unit definition from TimeApp settings)
+            # When period_source == 'course': Use course unit's year/semester (course unit definition)
+            # Both are valid - no need to enforce matching between them
+            
+            # Check 2 (detailed): Student has signed in for the academic year (not semester-specific)
+            # Get the academic year from the timetable generation context
+            # We check if student has signed in for the YEAR (any semester in that year)
+            academic_year = college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
+            has_signed_in_for_year = StudentSemesterSignIn.objects.filter(
+                student=student,
+                academic_year=academic_year
+            ).exists()
+            
+            if not has_signed_in_for_year:
+                return False, f'Student has not signed in for academic year {academic_year}'
+            
+            return True, None
+        
         # Inclusion Rule 1: Only courses with active students
         # NOTE: Do NOT use year/semester dropdowns for filtering - only for saving timetable metadata
+        # Fetch students who have signed in for the selected YEAR (not filtered by semester)
+        # This ensures we get all students for the academic year
+        students_for_year = Student.objects.filter(
+            college=college,
+            status='active',
+            semester_signins__academic_year=current_academic_year
+        ).distinct()
+        
+        # Get courses that have these students
         courses_with_students = CollegeCourse.objects.filter(
             college=college,
-            students__status='active'
+            students__in=students_for_year
         ).distinct()
         
         # Get units that meet inclusion criteria
-        # Unit must: belong to a course, have at least one student, have teacher assigned
+        # Unit must: belong to a course, have at least one active student (as defined above), have teacher assigned
         # Filtering is based on period_source setting and actual unit/course_unit year/semester values
         # NOT based on the dropdown year/semester selection
         valid_units = []
         excluded_units = []  # Track units excluded before generation
         unit_to_courses = defaultdict(list)  # Track which courses share each unit
+        processed_unit_ids = set()  # Track units already processed (to handle units in multiple courses)
         
         # Get all units with active course assignments
         # Do NOT filter by dropdown semester - use period_source to determine which year/semester to check
-        if period_source == 'course':
-            # Use year and semester from course units (check actual course_unit values, not dropdown)
-            course_units_query = CollegeCourseUnit.objects.filter(
-                college=college,
-                course__in=courses_with_students
-            ).select_related('unit', 'unit__assigned_lecturer', 'course')
-        else:
-            # Use year and semester from units themselves (check actual unit values, not dropdown)
-            course_units_query = CollegeCourseUnit.objects.filter(
-                college=college,
-                course__in=courses_with_students
-            ).select_related('unit', 'unit__assigned_lecturer', 'course')
+        course_units_query = CollegeCourseUnit.objects.filter(
+            college=college,
+            course__in=courses_with_students
+        ).select_related('unit', 'unit__assigned_lecturer', 'course', 'course__college')
         
         # Process each course-unit relationship
         for course_unit in course_units_query:
             unit = course_unit.unit
             course = course_unit.course
+            
+            # Skip if unit already processed (units in multiple courses should be considered as ONE unit)
+            if unit.id in processed_unit_ids:
+                # Still track the course for this unit
+                if not any(c['course_id'] == course.id for c in unit_to_courses[unit.id]):
+                    unit_to_courses[unit.id].append({
+                        'course_id': course.id,
+                        'course_name': course.name,
+                        'course_code': course.code
+                    })
+                continue
             
             # Check if unit has teacher assigned
             if not unit.assigned_lecturer:
@@ -547,61 +611,78 @@ def api_generate_timetable(request):
                     'reason': 'No assigned lecturer',
                     'category': 'excluded'
                 })
+                processed_unit_ids.add(unit.id)
                 continue
             
-            # Check if unit has at least one student enrolled where:
-            # - Student's year_of_study matches unit.year (when period_source is 'unit')
-            #   OR matches course_unit.year_of_study (when period_source is 'course')
-            # - Enrollment semester matches the appropriate source
-            # NOTE: Do NOT use dropdown academic_year/semester for filtering - use actual unit/course_unit values
-            if period_source == 'unit':
-                # Match student's year_of_study with unit.year and enrollment semester with unit.semester
-                # Use unit's actual year and semester, not dropdown values
-                student_count = Enrollment.objects.filter(
-                    unit=unit,
-                    semester=unit.semester,
-                    student__college=college,
-                    student__status='active',
-                    student__year_of_study=unit.year
-                ).count()
-            else:
-                # Match student's year_of_study with course_unit.year_of_study and enrollment semester with course_unit.semester
-                # Use course_unit's actual year_of_study and semester, not dropdown values
-                student_count = Enrollment.objects.filter(
-                    unit=unit,
-                    semester=course_unit.semester,
-                    student__college=college,
-                    student__status='active',
-                    student__year_of_study=course_unit.year_of_study
-                ).count()
+            # Check if unit is assigned to a course
+            if not course:
+                excluded_units.append({
+                    'unit_id': unit.id,
+                    'unit_code': unit.code,
+                    'unit_name': unit.name,
+                    'course_code': 'N/A',
+                    'course_name': 'N/A',
+                    'reason': 'Unit not assigned to any course',
+                    'category': 'excluded'
+                })
+                processed_unit_ids.add(unit.id)
+                continue
             
-            if student_count > 0:
-                # Check if unit already added (to avoid duplicates)
-                unit_exists = any(u['unit_id'] == unit.id for u in valid_units)
-                if not unit_exists:
-                    valid_units.append({
-                        'unit_id': unit.id,
-                        'unit_code': unit.code,
-                        'unit_name': unit.name,
-                        'teacher_id': unit.assigned_lecturer.id,
-                        'teacher_name': f"{unit.assigned_lecturer.first_name} {unit.assigned_lecturer.last_name}".strip() or unit.assigned_lecturer.username,
-                        'teacher_username': unit.assigned_lecturer.username,
-                        'course_id': course.id,
-                        'course_name': course.name,
-                        'course_code': course.code,
-                        'semester': current_semester,
-                        'student_count': student_count
-                    })
+            # Note: Unit's year/semester can match either:
+            # 1. Course unit definition (when period_source == 'course'), OR
+            # 2. Unit year/semester definition as defined in TimeApp settings (when period_source == 'unit')
+            # Both are valid - no need to enforce matching between them
+            
+            # Get all students in the course and check if any are active for this unit
+            course_students = Student.objects.filter(
+                college=college,
+                course=course,
+                status='active'  # Pre-filter to reduce checks
+            )
+            
+            active_student_count = 0
+            exclusion_reasons = []
+            
+            for student in course_students:
+                is_active, reason = is_student_active_for_unit(student, unit, course_unit, period_source, college)
+                if is_active:
+                    active_student_count += 1
+                else:
+                    # Collect reasons for debugging (but don't fail on first non-active student)
+                    if reason and reason not in exclusion_reasons:
+                        exclusion_reasons.append(reason)
+            
+            if active_student_count > 0:
+                # Unit has at least one active student - add to valid units
+                valid_units.append({
+                    'unit_id': unit.id,
+                    'unit_code': unit.code,
+                    'unit_name': unit.name,
+                    'teacher_id': unit.assigned_lecturer.id,
+                    'teacher_name': f"{unit.assigned_lecturer.first_name} {unit.assigned_lecturer.last_name}".strip() or unit.assigned_lecturer.username,
+                    'teacher_username': unit.assigned_lecturer.username,
+                    'course_id': course.id,
+                    'course_name': course.name,
+                    'course_code': course.code,
+                    'semester': course_unit.semester if period_source == 'course' else unit.semester,
+                    'student_count': active_student_count
+                })
                 
                 # Track all courses for this unit
-                if not any(c['course_id'] == course.id for c in unit_to_courses[unit.id]):
-                    unit_to_courses[unit.id].append({
-                        'course_id': course.id,
-                        'course_name': course.name,
-                        'course_code': course.code
-                    })
+                unit_to_courses[unit.id].append({
+                    'course_id': course.id,
+                    'course_name': course.name,
+                    'course_code': course.code
+                })
+                
+                processed_unit_ids.add(unit.id)
             else:
-                # Unit excluded due to no matching students
+                # Unit excluded due to no active students
+                reason = 'No active students'
+                if exclusion_reasons:
+                    # Use the most common reason or combine them
+                    reason = f'No active students: {"; ".join(exclusion_reasons[:3])}'  # Limit to first 3 reasons
+                
                 excluded_units.append({
                     'unit_id': unit.id,
                     'unit_code': unit.code,
@@ -609,9 +690,10 @@ def api_generate_timetable(request):
                     'course_code': course.code,
                     'course_name': course.name,
                     'teacher_name': f"{unit.assigned_lecturer.first_name} {unit.assigned_lecturer.last_name}".strip() if unit.assigned_lecturer else 'N/A',
-                    'reason': 'No active students matching unit/course year and semester',
+                    'reason': reason,
                     'category': 'excluded'
                 })
+                processed_unit_ids.add(unit.id)
         
         # Validation: Check if we have units and teachers
         if not valid_units:
@@ -947,32 +1029,24 @@ def api_generate_timetable(request):
 @college_required
 @require_http_methods(["GET"])
 def api_get_timetable(request):
-    """Get timetable by academic year and semester"""
+    """Get timetable by academic year (YEAR is primary key, not year+semester)"""
     try:
         college = request.user.college
         academic_year = request.GET.get('academic_year')
-        semester = request.GET.get('semester')
+        semester = request.GET.get('semester')  # Optional - for display only
         
-        if not academic_year or not semester:
+        if not academic_year:
             return JsonResponse({
                 'success': False,
-                'error': 'academic_year and semester are required'
+                'error': 'academic_year is required'
             }, status=400)
         
-        try:
-            semester = int(semester)
-        except ValueError:
-            return JsonResponse({
-                'success': False,
-                'error': 'semester must be a valid integer'
-            }, status=400)
-        
+        # Use YEAR as primary key - get timetable for the year (not year+semester)
         # Try to get published timetable first, then draft
         timetable = TimeAppTimetable.objects.filter(
             college=college,
-            academic_year=academic_year,
-            semester=semester
-        ).order_by('-status').first()  # 'published' comes before 'draft' in descending order
+            academic_year=academic_year
+        ).order_by('-status', '-created_at').first()  # 'published' comes before 'draft', then latest
         
         if timetable:
             # Separate excluded units from failed units based on category
@@ -1070,18 +1144,17 @@ def api_publish_timetable(request):
                 'error': 'Draft timetable not found'
             }, status=404)
         
-        # Check if a published timetable already exists for this year/semester
+        # Check if a published timetable already exists for this YEAR (primary key)
         existing_published = TimeAppTimetable.objects.filter(
             college=college,
             academic_year=timetable.academic_year,
-            semester=timetable.semester,
             status='published'
         ).exclude(id=timetable.id).first()
         
         if existing_published:
             return JsonResponse({
                 'success': False,
-                'error': f'A published timetable already exists for {timetable.academic_year} Semester {timetable.semester}'
+                'error': f'A published timetable already exists for {timetable.academic_year}'
             }, status=400)
         
         # Update status to published
