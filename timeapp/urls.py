@@ -13,4 +13,5 @@ urlpatterns = [
     path('api/generate/', api_views.api_generate_timetable, name='api_generate_timetable'),
     path('api/timetable/', api_views.api_get_timetable, name='api_get_timetable'),
     path('api/publish/', api_views.api_publish_timetable, name='api_publish_timetable'),
+    path('api/required/', api_views.api_required_students, name='api_required_students'),
 ]

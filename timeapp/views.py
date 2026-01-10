@@ -93,6 +93,7 @@ def dashboard(request):
         'api_generate_url': reverse('time:api_generate_timetable'),
         'api_get_timetable_url': reverse('time:api_get_timetable'),
         'api_publish_url': reverse('time:api_publish_timetable'),
+        'api_required_url': reverse('time:api_required_students'),
         'initial_days': mark_safe(json.dumps(days)),
         'initial_time_slots': mark_safe(json.dumps(time_slots)),
         'initial_classrooms': mark_safe(json.dumps([{'id': c.id, 'name': c.name, 'short_name': c.short_name} for c in classrooms])),

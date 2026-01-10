@@ -58,8 +58,12 @@ class College(models.Model):
         return self.name
     
     def get_slug(self):
-        """Generate URL-friendly slug from college name"""
-        return slugify(self.name)
+        """Generate URL-friendly slug from college name - uses only the first word"""
+        if not self.name or not self.name.strip():
+            return 'college'
+        # Extract first word, convert to lowercase, and slugify
+        first_word = self.name.strip().split()[0]
+        return slugify(first_word).lower()
     
     def generate_subdomain(self):
         """
@@ -582,6 +586,8 @@ class Student(models.Model):
             models.Index(fields=['college', 'full_name']),  # For name searches
             models.Index(fields=['college', 'year_of_study']),  # For year filtering
             models.Index(fields=['college', 'admission_number']),  # For admission number searches
+            models.Index(fields=['college', 'year_of_study', 'current_semester']),  # For timetable generation queries
+            models.Index(fields=['college', 'id']),  # For student_id lookups
         ]
     
     def __str__(self):
@@ -1377,6 +1383,7 @@ class StudentSemesterSignIn(models.Model):
             models.Index(fields=['student', 'academic_year', 'semester']),
             models.Index(fields=['academic_year', 'semester']),
             models.Index(fields=['signed_in_at']),
+            models.Index(fields=['student', 'academic_year']),  # For year-based lookups
         ]
     
     def __str__(self):

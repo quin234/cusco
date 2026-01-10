@@ -329,6 +329,188 @@
             border-color: var(--primary-light);
         }
 
+        /* Required Button and Panel */
+        .required-btn-wrapper {
+            position: relative;
+        }
+
+        .required-panel {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            margin-top: 8px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            z-index: 1001;
+            min-width: 500px;
+            max-width: 700px;
+            max-height: 500px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .required-panel-header {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-color);
+            background: var(--bg-card-hover);
+        }
+
+        .required-panel-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .required-panel-body {
+            padding: 16px;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .required-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        .required-table thead {
+            background: var(--bg-card-hover);
+            border-bottom: 2px solid var(--border-color);
+        }
+
+        .required-table th {
+            padding: 8px 10px;
+            text-align: left;
+            font-weight: 600;
+            color: var(--text-primary);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .required-table tbody tr {
+            border-bottom: 1px solid var(--border-color);
+            transition: background 0.2s;
+        }
+
+        .required-table tbody tr:hover {
+            background: var(--bg-card-hover);
+        }
+
+        .required-table td {
+            padding: 6px 10px;
+            color: var(--text-secondary);
+            font-size: 12px;
+        }
+
+        .required-table tbody tr:last-child {
+            border-bottom: none;
+        }
+
+        /* Study Button and Panel */
+        .study-btn-wrapper {
+            position: relative;
+        }
+
+        .study-panel {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            margin-top: 8px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            z-index: 1001;
+            min-width: 500px;
+            max-width: 700px;
+            max-height: 500px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .study-panel-header {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-color);
+            background: var(--bg-card-hover);
+        }
+
+        .study-panel-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .study-panel-body {
+            padding: 16px;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .study-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        .study-table thead {
+            background: var(--bg-card-hover);
+            border-bottom: 2px solid var(--border-color);
+        }
+
+        .study-table th {
+            padding: 8px 10px;
+            text-align: left;
+            font-weight: 600;
+            color: var(--text-primary);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .study-table tbody tr {
+            border-bottom: 1px solid var(--border-color);
+            transition: background 0.2s;
+        }
+
+        .study-table tbody tr:hover {
+            background: var(--bg-card-hover);
+        }
+
+        .study-table td {
+            padding: 6px 10px;
+            color: var(--text-secondary);
+            font-size: 12px;
+        }
+
+        .study-table tbody tr:last-child {
+            border-bottom: none;
+        }
+
+        .panel-summary {
+            padding: 8px 12px;
+            background: var(--bg-card-hover);
+            border-bottom: 1px solid var(--border-color);
+            font-size: 11px;
+            color: var(--text-secondary);
+            display: flex;
+            gap: 16px;
+        }
+
+        .panel-summary-item {
+            display: flex;
+            gap: 4px;
+        }
+
+        .panel-summary-label {
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
         /* Main Container - Fixed Height, No Scrolling */
         .time-container {
             position: fixed;
@@ -991,6 +1173,55 @@
             gap: 6px;
         }
 
+        /* Compact Courses Table */
+        .courses-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            margin-top: 8px;
+        }
+
+        .courses-table thead {
+            background: var(--bg-card-hover);
+            border-bottom: 2px solid var(--border-color);
+        }
+
+        .courses-table th {
+            padding: 8px 10px;
+            text-align: left;
+            font-weight: 600;
+            color: var(--text-primary);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .courses-table tbody tr {
+            border-bottom: 1px solid var(--border-color);
+            transition: background 0.2s;
+        }
+
+        .courses-table tbody tr:hover {
+            background: var(--bg-card-hover);
+        }
+
+        .courses-table td {
+            padding: 6px 10px;
+            color: var(--text-secondary);
+            font-size: 12px;
+        }
+
+        .courses-table tbody tr:last-child {
+            border-bottom: none;
+        }
+
+        .empty-state {
+            padding: 20px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 12px;
+        }
+
         /* Times Configuration Form */
         .times-form {
             display: flex;
@@ -1095,6 +1326,28 @@
             <div class="nav-buttons">
                 <button class="nav-btn" data-panel="courses">Courses</button>
                 <button class="nav-btn" data-panel="units">Units</button>
+                <div class="required-btn-wrapper">
+                    <button class="nav-btn required-btn" id="requiredBtn">REQUIRED</button>
+                    <div class="required-panel" id="requiredPanel" style="display: none;">
+                        <div class="required-panel-header">
+                            <div class="required-panel-title">Required Students</div>
+                        </div>
+                        <div class="required-panel-body" id="requiredPanelBody">
+                            <div class="empty-state">Loading...</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="study-btn-wrapper">
+                    <button class="nav-btn study-btn" id="studyBtn">STUDY</button>
+                    <div class="study-panel" id="studyPanel" style="display: none;">
+                        <div class="study-panel-header">
+                            <div class="study-panel-title">Study Units</div>
+                        </div>
+                        <div class="study-panel-body" id="studyPanelBody">
+                            <div class="empty-state">Loading...</div>
+                        </div>
+                    </div>
+                </div>
                 <button class="nav-btn">Classrooms</button>
                 <button class="nav-btn" data-panel="teachers">Teachers</button>
                 <button class="nav-btn">Times</button>
@@ -1269,7 +1522,8 @@
             classrooms: '{{ api_classrooms_url }}',
             generate: '{{ api_generate_url }}',
             getTimetable: '{{ api_get_timetable_url }}',
-            publish: '{{ api_publish_url }}'
+            publish: '{{ api_publish_url }}',
+            required: '{{ api_required_url }}'
         };
 
         // Store generated timetable data - MUST BE DECLARED BEFORE FUNCTIONS THAT USE IT
@@ -1614,7 +1868,7 @@
                 if (checkData.success && checkData.timetable && Object.keys(checkData.timetable).length > 0) {
                     // Timetable exists - load it instead of generating
                     loadTimetableFromBackend(checkData);
-                    showToast(`Timetable for ${selectedYear} Semester ${selectedSemester} already exists. Loaded existing timetable.`, 'info');
+                    // No toast notification - silently load existing timetable
                     return;
                 }
                 
@@ -1645,7 +1899,8 @@
                     );
                 }
             } catch (error) {
-                showToast(`Error checking for existing timetable: ${error.message}`, 'error');
+                // Log error but don't show toast
+                console.error('Error checking for existing timetable:', error);
             }
         });
         
@@ -1685,16 +1940,16 @@
                         time_slots: data.time_slots
                     });
                     
-                    // Show success message via toast
-                    const message = isRegeneration 
-                        ? `Draft timetable regenerated successfully! ${data.assigned_units || 0} units assigned, ${data.failed_units?.length || 0} units failed.`
-                        : `Draft timetable generated successfully! ${data.assigned_units || 0} units assigned, ${data.failed_units?.length || 0} units failed.`;
-                    showToast(message, 'success');
+                    // No toast notifications - generation completes silently
+                    // Failed units are displayed in the Failed Units section with tooltips
                 } else {
-                    showToast(`Error: ${data.error || 'Failed to generate timetable'}`, 'error');
+                    // Only show error if generation completely fails (not for individual unit failures)
+                    // Individual unit failures are shown in the Failed Units section
+                    console.error('Timetable generation error:', data.error);
                 }
             } catch (error) {
-                showToast(`Error: ${error.message}`, 'error');
+                // Only log errors - no toast notifications
+                console.error('Timetable generation exception:', error);
             } finally {
                 generateBtn.disabled = false;
                 generateBtn.innerHTML = '<i class="fas fa-plus"></i> <span>GENERATE NEW</span>';
@@ -2293,44 +2548,47 @@
                 const response = await fetch(url);
                 const data = await response.json();
                 if (data.success) {
-                    const returned = data.returned || data.courses.length;
-                    const total = data.total || 0;
-                    let content = `<div class="dialog-item" style="background: var(--primary-color); color: white; margin-bottom: 12px;">
-                        <div class="dialog-item-title" style="color: white;">Courses: ${returned} / ${total}</div>
-                    </div>`;
-                    data.courses.forEach(course => {
-                        const yearBreakdown = Object.entries(course.year_breakdown || {})
-                            .map(([year, count]) => `Year ${year}: ${count}`)
-                            .join(', ');
-                        const validUnits = course.valid_units || 0;
-                        const totalUnits = course.total_units || 0;
-                        content += `
-                            <div class="dialog-item">
-                                <div class="dialog-item-title">${course.name}</div>
-                                <div class="dialog-item-details">
-                                    <div class="dialog-item-row">
-                                        <span class="dialog-item-label">Total Students:</span>
-                                        <span class="dialog-item-value">${course.total_students || 0}</span>
-                                    </div>
-                                    <div class="dialog-item-row">
-                                        <span class="dialog-item-label">Semester Students:</span>
-                                        <span class="dialog-item-value">${course.semester_students || 0}</span>
-                                    </div>
-                                    <div class="dialog-item-row">
-                                        <span class="dialog-item-label">By Year:</span>
-                                        <span class="dialog-item-value">${yearBreakdown || 'N/A'}</span>
-                                    </div>
-                                    <div class="dialog-item-row">
-                                        <span class="dialog-item-label">Units:</span>
-                                        <span class="dialog-item-value">${validUnits} / ${totalUnits}</span>
-                                    </div>
-                                </div>
-                            </div>
+                    // Build compact table view
+                    let content = '';
+                    
+                    if (data.courses && data.courses.length > 0) {
+                        content = `
+                            <table class="courses-table">
+                                <thead>
+                                    <tr>
+                                        <th>Course Code</th>
+                                        <th>Total Units</th>
+                                        <th>Academic Year</th>
+                                        <th>Semester</th>
+                                        <th>Total Students</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
                         `;
-                    });
+                        
+                        data.courses.forEach(course => {
+                            content += `
+                                <tr>
+                                    <td>${course.code || 'N/A'}</td>
+                                    <td>${course.total_units || 0}</td>
+                                    <td>${course.academic_year || data.academic_year || 'N/A'}</td>
+                                    <td>${course.semester || data.semester || 'N/A'}</td>
+                                    <td>${course.total_students || 0}</td>
+                                </tr>
+                            `;
+                        });
+                        
+                        content += `
+                                </tbody>
+                            </table>
+                        `;
+                    } else {
+                        content = '<div class="empty-state">No qualifying courses found for the selected academic year.</div>';
+                    }
+                    
                     const panelBody = document.getElementById('coursesPanelBody');
                     if (panelBody) {
-                        panelBody.innerHTML = content || '<p>No courses found</p>';
+                        panelBody.innerHTML = content;
                         showInlinePanel('coursesPanel');
                     }
                 } else {
@@ -2773,6 +3031,288 @@
                 }
             });
         });
+
+        // Shared dataset cache for REQUIRED and STUDY buttons
+        let sharedDatasetCache = {
+            data: null,
+            academicYear: null,
+            timestamp: null
+        };
+
+        // Required Button Hover Panel
+        (function() {
+            const requiredBtn = document.getElementById('requiredBtn');
+            const requiredPanel = document.getElementById('requiredPanel');
+            const requiredPanelBody = document.getElementById('requiredPanelBody');
+            let hoverTimeout = null;
+            let isHovering = false;
+            
+            if (!requiredBtn || !requiredPanel || !requiredPanelBody) {
+                return;
+            }
+            
+            // Fetch and cache dataset (shared with STUDY button)
+            async function fetchDataset() {
+                const selectedYear = document.getElementById('academicYearSelect')?.value || timetableState.academicYear;
+                
+                // Return cached data if available and for same year
+                if (sharedDatasetCache.data && sharedDatasetCache.academicYear === selectedYear) {
+                    return sharedDatasetCache.data;
+                }
+                
+                try {
+                    const response = await fetch(`${API_URLS.required}?academic_year=${encodeURIComponent(selectedYear)}`);
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        // Cache the data
+                        sharedDatasetCache.data = data;
+                        sharedDatasetCache.academicYear = selectedYear;
+                        sharedDatasetCache.timestamp = Date.now();
+                    }
+                    
+                    return data;
+                } catch (error) {
+                    console.error('Error fetching dataset:', error);
+                    return { success: false, error: error.message };
+                }
+            }
+            
+            // Display required students
+            function displayRequiredStudents(data) {
+                if (!data.success || !data.students || data.students.length === 0) {
+                    requiredPanelBody.innerHTML = '<div class="empty-state">No students found for the selected academic year.</div>';
+                    return;
+                }
+                
+                let summaryHTML = `
+                    <div class="panel-summary">
+                        <div class="panel-summary-item">
+                            <span class="panel-summary-label">Total Students:</span>
+                            <span>${data.total_students || 0}</span>
+                        </div>
+                        <div class="panel-summary-item">
+                            <span class="panel-summary-label">Total Units:</span>
+                            <span>${data.total_units_filtered || 0}</span>
+                        </div>
+                    </div>
+                `;
+                
+                let tableHTML = `
+                    <table class="required-table">
+                        <thead>
+                            <tr>
+                                <th>Course Code</th>
+                                <th>Year & Semester</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+                
+                data.students.forEach(student => {
+                    tableHTML += `
+                        <tr>
+                            <td>${student.course_code || 'N/A'}</td>
+                            <td>${student.year_semester || 'N/A'}</td>
+                        </tr>
+                    `;
+                });
+                
+                tableHTML += `
+                        </tbody>
+                    </table>
+                `;
+                
+                requiredPanelBody.innerHTML = summaryHTML + tableHTML;
+            }
+            
+            // Show panel
+            async function showPanel() {
+                clearTimeout(hoverTimeout);
+                isHovering = true;
+                requiredPanel.style.display = 'flex';
+                requiredPanelBody.innerHTML = '<div class="empty-state">Loading...</div>';
+                
+                const data = await fetchDataset();
+                displayRequiredStudents(data);
+            }
+            
+            // Hide panel with delay
+            function hidePanel() {
+                hoverTimeout = setTimeout(() => {
+                    if (!isHovering) {
+                        requiredPanel.style.display = 'none';
+                    }
+                }, 200);
+            }
+            
+            // Button hover events
+            requiredBtn.addEventListener('mouseenter', () => {
+                isHovering = true;
+                showPanel();
+            });
+            
+            requiredBtn.addEventListener('mouseleave', () => {
+                isHovering = false;
+                hidePanel();
+            });
+            
+            // Panel hover events
+            requiredPanel.addEventListener('mouseenter', () => {
+                isHovering = true;
+                clearTimeout(hoverTimeout);
+            });
+            
+            requiredPanel.addEventListener('mouseleave', () => {
+                isHovering = false;
+                hidePanel();
+            });
+            
+            // Update data when academic year changes
+            const academicYearSelect = document.getElementById('academicYearSelect');
+            if (academicYearSelect) {
+                academicYearSelect.addEventListener('change', () => {
+                    // Clear cache when year changes
+                    sharedDatasetCache.data = null;
+                    sharedDatasetCache.academicYear = null;
+                    if (requiredPanel.style.display === 'flex') {
+                        showPanel();
+                    }
+                });
+            }
+        })();
+
+        // Study Button Hover Panel
+        (function() {
+            const studyBtn = document.getElementById('studyBtn');
+            const studyPanel = document.getElementById('studyPanel');
+            const studyPanelBody = document.getElementById('studyPanelBody');
+            let hoverTimeout = null;
+            let isHovering = false;
+            
+            if (!studyBtn || !studyPanel || !studyPanelBody) {
+                return;
+            }
+            
+            // Display study units (uses shared dataset)
+            function displayStudyUnits(data) {
+                if (!data.success || !data.units || data.units.length === 0) {
+                    studyPanelBody.innerHTML = '<div class="empty-state">No units found for the selected academic year.</div>';
+                    return;
+                }
+                
+                let summaryHTML = `
+                    <div class="panel-summary">
+                        <div class="panel-summary-item">
+                            <span class="panel-summary-label">Total Units (Filtered):</span>
+                            <span>${data.total_units_filtered || 0}</span>
+                        </div>
+                        <div class="panel-summary-item">
+                            <span class="panel-summary-label">Total Units in DB:</span>
+                            <span>${data.total_units_in_db || 0}</span>
+                        </div>
+                    </div>
+                `;
+                
+                let tableHTML = `
+                    <table class="study-table">
+                        <thead>
+                            <tr>
+                                <th>Unit Code</th>
+                                <th>Year & Semester</th>
+                                <th>Total Students</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+                
+                data.units.forEach(unit => {
+                    tableHTML += `
+                        <tr>
+                            <td>${unit.unit_code || 'N/A'}</td>
+                            <td>${unit.year_semester || 'N/A'}</td>
+                            <td>${unit.student_count || 0}</td>
+                        </tr>
+                    `;
+                });
+                
+                tableHTML += `
+                        </tbody>
+                    </table>
+                `;
+                
+                studyPanelBody.innerHTML = summaryHTML + tableHTML;
+            }
+            
+            // Show panel
+            async function showPanel() {
+                clearTimeout(hoverTimeout);
+                isHovering = true;
+                studyPanel.style.display = 'flex';
+                studyPanelBody.innerHTML = '<div class="empty-state">Loading...</div>';
+                
+                // Use shared dataset (will fetch if not cached)
+                const selectedYear = document.getElementById('academicYearSelect')?.value || timetableState.academicYear;
+                let data = sharedDatasetCache.data;
+                
+                // If cache is for different year or doesn't exist, fetch
+                if (!data || sharedDatasetCache.academicYear !== selectedYear) {
+                    const response = await fetch(`${API_URLS.required}?academic_year=${encodeURIComponent(selectedYear)}`);
+                    data = await response.json();
+                    if (data.success) {
+                        sharedDatasetCache.data = data;
+                        sharedDatasetCache.academicYear = selectedYear;
+                        sharedDatasetCache.timestamp = Date.now();
+                    }
+                }
+                
+                displayStudyUnits(data);
+            }
+            
+            // Hide panel with delay
+            function hidePanel() {
+                hoverTimeout = setTimeout(() => {
+                    if (!isHovering) {
+                        studyPanel.style.display = 'none';
+                    }
+                }, 200);
+            }
+            
+            // Button hover events
+            studyBtn.addEventListener('mouseenter', () => {
+                isHovering = true;
+                showPanel();
+            });
+            
+            studyBtn.addEventListener('mouseleave', () => {
+                isHovering = false;
+                hidePanel();
+            });
+            
+            // Panel hover events
+            studyPanel.addEventListener('mouseenter', () => {
+                isHovering = true;
+                clearTimeout(hoverTimeout);
+            });
+            
+            studyPanel.addEventListener('mouseleave', () => {
+                isHovering = false;
+                hidePanel();
+            });
+            
+            // Update data when academic year changes
+            const academicYearSelect = document.getElementById('academicYearSelect');
+            if (academicYearSelect) {
+                academicYearSelect.addEventListener('change', () => {
+                    // Clear cache when year changes
+                    sharedDatasetCache.data = null;
+                    sharedDatasetCache.academicYear = null;
+                    if (studyPanel.style.display === 'flex') {
+                        showPanel();
+                    }
+                });
+            }
+        })();
 
         // Failed Units Toggle Controls
         (function() {

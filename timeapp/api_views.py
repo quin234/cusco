@@ -17,6 +17,8 @@ from collections import defaultdict
 @require_http_methods(["GET"])
 def api_courses(request):
     """Get courses whose students are active. Accepts academic_year and semester parameters."""
+    from django.core.cache import cache
+    
     try:
         college = request.user.college
         
@@ -28,71 +30,93 @@ def api_courses(request):
         current_academic_year = academic_year_param or college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
         current_semester = int(semester_param) if semester_param and semester_param.isdigit() else (college.current_semester or 1)
         
+        # Cache key scoped by college, academic_year, and semester
+        cache_key = f'courses:{college.id}:{current_academic_year}:{current_semester}'
+        
+        # Try to get from cache first
+        cached_data = cache.get(cache_key)
+        if cached_data is not None:
+            return JsonResponse(cached_data)
+        
         # Get ALL courses in the college (total)
         total_courses = CollegeCourse.objects.filter(college=college).count()
         
-        # Get courses with active students (returned)
+        # Get courses with active students who have signed in for the selected academic year
+        
+        # Get students who have signed in for the selected academic year
+        students_signed_in = StudentSemesterSignIn.objects.filter(
+            academic_year=current_academic_year,
+            student__college=college,
+            student__status='active'
+        ).values_list('student_id', flat=True).distinct()
+        
+        # Get courses that have these active students
         courses = CollegeCourse.objects.filter(
             college=college,
+            students__id__in=students_signed_in,
             students__status='active'
-        ).distinct().annotate(
-            total_students=Count('students', filter=Q(students__status='active', students__college=college))
-        ).order_by('name')
+        ).distinct().order_by('code')
         
         courses_data = []
         for course in courses:
-            # Get students per year
-            year_breakdown = {}
-            active_students = Student.objects.filter(
-                college=college,
-                course=course,
-                status='active'
-            )
-            for student in active_students:
-                year = student.year_of_study
-                year_breakdown[year] = year_breakdown.get(year, 0) + 1
-            
-            # Get semester students
-            semester_students = Student.objects.filter(
+            # Get active students for this course who have signed in for the selected academic year
+            course_students = Student.objects.filter(
                 college=college,
                 course=course,
                 status='active',
-                enrollments__academic_year=current_academic_year,
-                enrollments__semester=current_semester
-            ).distinct().count()
+                id__in=students_signed_in
+            )
             
-            # Get all units assigned to this course
-            all_course_units = CollegeCourseUnit.objects.filter(
+            # Count total students for this course in the selected academic year
+            total_student_count = course_students.count()
+            
+            # Skip courses with zero students
+            if total_student_count == 0:
+                continue
+            
+            # Get semester from students (most common semester for this course in this year)
+            semester_distribution = StudentSemesterSignIn.objects.filter(
+                student__college=college,
+                student__course=course,
+                student__status='active',
+                academic_year=current_academic_year
+            ).values('semester').annotate(
+                count=Count('id')
+            ).order_by('-count')
+            
+            # Get most common semester, or use current_semester if available
+            most_common_semester = current_semester
+            if semester_distribution:
+                most_common_semester = semester_distribution[0]['semester']
+            
+            # Get total units assigned to this course
+            total_units = CollegeCourseUnit.objects.filter(
                 college=college,
                 course=course
             ).count()
             
-            # Get units that are valid for timetable (have teacher, students, etc.)
-            # This will be calculated based on the period source setting
-            # For now, we'll return all units assigned to the course
-            valid_course_units = CollegeCourseUnit.objects.filter(
-                college=college,
-                course=course,
-                unit__assigned_lecturer__isnull=False
-            ).count()
-            
             courses_data.append({
                 'id': course.id,
-                'name': course.name,
                 'code': course.code,
-                'total_students': course.total_students,
-                'semester_students': semester_students,
-                'year_breakdown': year_breakdown,
-                'total_units': all_course_units,
-                'valid_units': valid_course_units
+                'total_units': total_units,
+                'academic_year': current_academic_year,
+                'semester': most_common_semester,
+                'total_students': total_student_count
             })
         
-        return JsonResponse({
+        response_data = {
             'success': True,
             'courses': courses_data,
             'total': total_courses,
-            'returned': len(courses_data)
-        })
+            'returned': len(courses_data),
+            'academic_year': current_academic_year,
+            'semester': current_semester
+        }
+        
+        # Cache the response for 5 minutes (300 seconds)
+        cache.set(cache_key, response_data, 300)
+        
+        return JsonResponse(response_data)
     except Exception as e:
         return JsonResponse({
             'success': False,
@@ -107,6 +131,8 @@ def api_units(request):
     """Get units that have at least one active course assigned and at least one student 
     whose current year and semester matches the selected year and semester from TimeApp dropdown.
     Accepts academic_year and semester parameters for filtering."""
+    from django.core.cache import cache
+    
     try:
         college = request.user.college
         
@@ -117,6 +143,14 @@ def api_units(request):
         # Use provided values or fall back to college defaults
         current_academic_year = academic_year_param or college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
         current_semester = int(semester_param) if semester_param and semester_param.isdigit() else (college.current_semester or 1)
+        
+        # Cache key scoped by college, academic_year, and semester
+        cache_key = f'units:{college.id}:{current_academic_year}:{current_semester}'
+        
+        # Try to get from cache first
+        cached_data = cache.get(cache_key)
+        if cached_data is not None:
+            return JsonResponse(cached_data)
         
         # Get all units that:
         # 1. Have at least one active course assigned (via CollegeCourseUnit)
@@ -172,12 +206,17 @@ def api_units(request):
                         'course_codes': course_codes
                     })
         
-        return JsonResponse({
+        response_data = {
             'success': True,
             'units': units_data,
             'total': total_units,
             'returned': len(units_data)
-        })
+        }
+        
+        # Cache the response for 5 minutes (300 seconds)
+        cache.set(cache_key, response_data, 300)
+        
+        return JsonResponse(response_data)
     except Exception as e:
         import traceback
         return JsonResponse({
@@ -192,6 +231,8 @@ def api_units(request):
 @require_http_methods(["GET"])
 def api_teachers(request):
     """Get teachers whose units appear in the filtered units list. Accepts academic_year and semester parameters."""
+    from django.core.cache import cache
+    
     try:
         college = request.user.college
         
@@ -202,6 +243,14 @@ def api_teachers(request):
         # Use provided values or fall back to college defaults
         current_academic_year = academic_year_param or college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
         current_semester = int(semester_param) if semester_param and semester_param.isdigit() else (college.current_semester or 1)
+        
+        # Cache key scoped by college, academic_year, and semester
+        cache_key = f'teachers:{college.id}:{current_academic_year}:{current_semester}'
+        
+        # Try to get from cache first
+        cached_data = cache.get(cache_key)
+        if cached_data is not None:
+            return JsonResponse(cached_data)
         
         # Get active courses
         active_courses = CollegeCourse.objects.filter(
@@ -234,15 +283,147 @@ def api_teachers(request):
         
         teachers_data = list(teachers_dict.values())
         
-        return JsonResponse({
+        response_data = {
             'success': True,
             'total': len(teachers_data),
             'teachers': teachers_data
-        })
+        }
+        
+        # Cache the response for 5 minutes (300 seconds)
+        cache.set(cache_key, response_data, 300)
+        
+        return JsonResponse(response_data)
     except Exception as e:
         return JsonResponse({
             'success': False,
             'error': str(e)
+        }, status=500)
+
+
+@login_required
+@college_required
+@require_http_methods(["GET"])
+def api_required_students(request):
+    """Get all students who signed in / are active in the selected Academic Year.
+    Returns course code and year/semester for each student.
+    Also resolves and returns units information for STUDY button."""
+    from django.core.cache import cache
+    
+    try:
+        college = request.user.college
+        
+        # Get academic year from request (TimeApp dropdown selection)
+        academic_year_param = request.GET.get('academic_year', '').strip()
+        
+        # Use provided value or fall back to college default
+        current_academic_year = academic_year_param or college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
+        
+        # Cache key scoped by college and academic_year
+        cache_key = f'required_students:{college.id}:{current_academic_year}'
+        
+        # Try to get from cache first
+        cached_data = cache.get(cache_key)
+        if cached_data is not None:
+            return JsonResponse(cached_data)
+        
+        # Get all students who have signed in for the selected academic year
+        students_signed_in = StudentSemesterSignIn.objects.filter(
+            academic_year=current_academic_year,
+            student__college=college,
+            student__status='active'
+        ).select_related('student', 'student__course').distinct()
+        
+        students_data = []
+        # Track units by (unit_id, year, semester) to deduplicate
+        # Also track which students we've counted for each unit to avoid double-counting
+        units_dict = {}  # key: (unit_id, year, semester), value: {'unit': unit, 'student_ids': set, 'courses': set}
+        
+        for sign_in in students_signed_in:
+            student = sign_in.student
+            if not student.course:
+                continue
+            
+            # Format year and semester as "Year X Sem Y"
+            year_display = f"Year {student.year_of_study} Sem {student.current_semester}"
+            
+            students_data.append({
+                'course_code': student.course.code,
+                'year_semester': year_display,
+                'year_of_study': student.year_of_study,
+                'semester': student.current_semester,
+                'course_id': student.course.id
+            })
+            
+            # Resolve units for this student's Course + Year + Semester
+            course_units = CollegeCourseUnit.objects.filter(
+                college=college,
+                course=student.course,
+                year_of_study=student.year_of_study,
+                semester=student.current_semester
+            ).select_related('unit')
+            
+            for course_unit in course_units:
+                unit = course_unit.unit
+                key = (unit.id, student.year_of_study, student.current_semester)
+                
+                if key not in units_dict:
+                    units_dict[key] = {
+                        'unit_id': unit.id,
+                        'unit_code': unit.code,
+                        'unit_name': unit.name,
+                        'year_of_study': student.year_of_study,
+                        'semester': student.current_semester,
+                        'year_semester': f"Year {student.year_of_study} Sem {student.current_semester}",
+                        'student_ids': set(),
+                        'courses': set()
+                    }
+                
+                # Only count student once per unit (even if unit appears in multiple courses)
+                units_dict[key]['student_ids'].add(student.id)
+                units_dict[key]['courses'].add(student.course.code)
+        
+        # Sort students by course code, then year, then semester
+        students_data.sort(key=lambda x: (x['course_code'], x['year_of_study'], x['semester']))
+        
+        # Convert units_dict to list and sort
+        units_data = []
+        for key, unit_info in units_dict.items():
+            units_data.append({
+                'unit_id': unit_info['unit_id'],
+                'unit_code': unit_info['unit_code'],
+                'unit_name': unit_info['unit_name'],
+                'year_of_study': unit_info['year_of_study'],
+                'semester': unit_info['semester'],
+                'year_semester': unit_info['year_semester'],
+                'student_count': len(unit_info['student_ids']),  # Count unique students
+                'courses': sorted(list(unit_info['courses']))
+            })
+        
+        # Sort units by unit code, then year, then semester
+        units_data.sort(key=lambda x: (x['unit_code'], x['year_of_study'], x['semester']))
+        
+        # Get total units in database for this college
+        total_units_in_db = CollegeUnit.objects.filter(college=college).count()
+        
+        response_data = {
+            'success': True,
+            'students': students_data,
+            'total_students': len(students_data),
+            'units': units_data,
+            'total_units_filtered': len(units_data),
+            'total_units_in_db': total_units_in_db
+        }
+        
+        # Cache the response for 5 minutes (300 seconds)
+        cache.set(cache_key, response_data, 300)
+        
+        return JsonResponse(response_data)
+    except Exception as e:
+        import traceback
+        return JsonResponse({
+            'success': False,
+            'error': str(e),
+            'traceback': traceback.format_exc()
         }, status=500)
 
 
@@ -529,6 +710,104 @@ def api_generate_timetable(request):
                 'error': 'No classrooms defined. Please define at least one classroom in the Classrooms section.'
             }, status=400)
         
+        # CRITICAL: Fetch units from STUDY dataset (this is the ONLY source for generation)
+        # Use the same endpoint that powers the STUDY button
+        from django.core.cache import cache
+        cache_key = f'required_students:{college.id}:{current_academic_year}'
+        study_dataset = cache.get(cache_key)
+        
+        # If not cached, fetch it
+        if not study_dataset:
+            # Simulate the api_required_students logic to get units
+            students_signed_in = StudentSemesterSignIn.objects.filter(
+                academic_year=current_academic_year,
+                student__college=college,
+                student__status='active'
+            ).select_related('student', 'student__course').distinct()
+            
+            units_dict = {}
+            for sign_in in students_signed_in:
+                student = sign_in.student
+                if not student.course:
+                    continue
+                
+                # Resolve units for this student's Course + Year + Semester
+                course_units = CollegeCourseUnit.objects.filter(
+                    college=college,
+                    course=student.course,
+                    year_of_study=student.year_of_study,
+                    semester=student.current_semester
+                ).select_related('unit', 'unit__assigned_lecturer')
+                
+                for course_unit in course_units:
+                    unit = course_unit.unit
+                    key = (unit.id, student.year_of_study, student.current_semester)
+                    
+                    if key not in units_dict:
+                        units_dict[key] = {
+                            'unit_id': unit.id,
+                            'unit': unit,
+                            'course_unit': course_unit,
+                            'year_of_study': student.year_of_study,
+                            'semester': student.current_semester,
+                            'student_ids': set(),
+                            'courses': set()
+                        }
+                    
+                    units_dict[key]['student_ids'].add(student.id)
+                    units_dict[key]['courses'].add(student.course)
+            
+            # Convert to list format
+            study_units = []
+            for key, unit_info in units_dict.items():
+                study_units.append({
+                    'unit_id': unit_info['unit_id'],
+                    'unit': unit_info['unit'],
+                    'course_unit': unit_info['course_unit'],
+                    'year_of_study': unit_info['year_of_study'],
+                    'semester': unit_info['semester'],
+                    'student_count': len(unit_info['student_ids']),
+                    'courses': list(unit_info['courses'])
+                })
+        else:
+            # Use cached data - convert to unit objects
+            study_units = []
+            unit_ids_seen = set()
+            for unit_data in study_dataset.get('units', []):
+                unit_id = unit_data['unit_id']
+                if unit_id in unit_ids_seen:
+                    continue  # Deduplicate
+                unit_ids_seen.add(unit_id)
+                
+                try:
+                    unit = CollegeUnit.objects.get(id=unit_id, college=college)
+                    # Find a course_unit for this unit
+                    course_unit = CollegeCourseUnit.objects.filter(
+                        college=college,
+                        unit=unit,
+                        year_of_study=unit_data['year_of_study'],
+                        semester=unit_data['semester']
+                    ).first()
+                    
+                    if course_unit:
+                        study_units.append({
+                            'unit_id': unit_id,
+                            'unit': unit,
+                            'course_unit': course_unit,
+                            'year_of_study': unit_data['year_of_study'],
+                            'semester': unit_data['semester'],
+                            'student_count': unit_data['student_count'],
+                            'courses': [CollegeCourse.objects.get(code=code, college=college) for code in unit_data.get('courses', []) if code]
+                        })
+                except (CollegeUnit.DoesNotExist, CollegeCourseUnit.DoesNotExist, CollegeCourse.DoesNotExist):
+                    continue
+        
+        if not study_units:
+            return JsonResponse({
+                'success': False,
+                'error': 'No units found in STUDY dataset. Ensure students have signed in for the selected academic year and have units assigned.'
+            }, status=400)
+        
         # Helper function to check if a student is active according to new definition
         def is_student_active_for_unit(student, unit, course_unit, period_source, college):
             """
@@ -580,153 +859,73 @@ def api_generate_timetable(request):
             
             return True, None
         
-        # Inclusion Rule 1: Only courses with active students
-        # Filter students by selected YEAR AND SEMESTER from TimeApp dropdown
-        # student.year == selected year in TimeApp dropdown
-        # student.semester == semester defined in TimeApp settings
-        # Note: Based on requirement, we filter by year_of_study matching the selected semester value
-        # and current_semester matching the selected semester
-        students_for_year_semester = Student.objects.filter(
-            college=college,
-            status='active',
-            year_of_study=current_semester,  # Use semester as year filter (based on requirement interpretation)
-            current_semester=current_semester,
-            semester_signins__academic_year=current_academic_year,
-            semester_signins__semester=current_semester
-        ).distinct()
-        
-        # Get courses that have these students
-        courses_with_students = CollegeCourse.objects.filter(
-            college=college,
-            students__in=students_for_year_semester
-        ).distinct()
-        
-        # Get units that meet inclusion criteria
-        # Unit must: belong to a course, have at least one active student (as defined above), have teacher assigned
-        # Filtering is based on period_source setting and actual unit/course_unit year/semester values
-        # NOT based on the dropdown year/semester selection
+        # CRITICAL: Process units from STUDY dataset (this is the ONLY source)
+        # All units from STUDY dataset must be processed - no other sources
         valid_units = []
         excluded_units = []  # Track units excluded before generation
         unit_to_courses = defaultdict(list)  # Track which courses share each unit
         processed_unit_ids = set()  # Track units already processed (to handle units in multiple courses)
         
-        # Get all units with active course assignments
-        # Do NOT filter by dropdown semester - use period_source to determine which year/semester to check
-        course_units_query = CollegeCourseUnit.objects.filter(
-            college=college,
-            course__in=courses_with_students
-        ).select_related('unit', 'unit__assigned_lecturer', 'course', 'course__college')
-        
-        # Process each course-unit relationship
-        for course_unit in course_units_query:
-            unit = course_unit.unit
-            course = course_unit.course
+        # Process each unit from STUDY dataset
+        for study_unit_data in study_units:
+            unit = study_unit_data['unit']
+            course_unit = study_unit_data['course_unit']
+            unit_id = unit.id
             
             # Skip if unit already processed (units in multiple courses should be considered as ONE unit)
-            if unit.id in processed_unit_ids:
-                # Still track the course for this unit
-                if not any(c['course_id'] == course.id for c in unit_to_courses[unit.id]):
-                    unit_to_courses[unit.id].append({
-                        'course_id': course.id,
-                        'course_name': course.name,
-                        'course_code': course.code
-                    })
+            if unit_id in processed_unit_ids:
+                # Still track the courses for this unit
+                for course in study_unit_data['courses']:
+                    if not any(c['course_id'] == course.id for c in unit_to_courses[unit_id]):
+                        unit_to_courses[unit_id].append({
+                            'course_id': course.id,
+                            'course_name': course.name,
+                            'course_code': course.code
+                        })
                 continue
             
             # Check if unit has teacher assigned
             if not unit.assigned_lecturer:
                 excluded_units.append({
-                    'unit_id': unit.id,
+                    'unit_id': unit_id,
                     'unit_code': unit.code,
                     'unit_name': unit.name,
-                    'course_code': course.code if course else 'N/A',
-                    'course_name': course.name if course else 'N/A',
+                    'course_code': study_unit_data['courses'][0].code if study_unit_data['courses'] else 'N/A',
+                    'course_name': study_unit_data['courses'][0].name if study_unit_data['courses'] else 'N/A',
                     'reason': 'No assigned lecturer',
                     'category': 'excluded'
                 })
-                processed_unit_ids.add(unit.id)
+                processed_unit_ids.add(unit_id)
                 continue
             
-            # Check if unit is assigned to a course
-            if not course:
-                excluded_units.append({
-                    'unit_id': unit.id,
-                    'unit_code': unit.code,
-                    'unit_name': unit.name,
-                    'course_code': 'N/A',
-                    'course_name': 'N/A',
-                    'reason': 'Unit not assigned to any course',
-                    'category': 'excluded'
-                })
-                processed_unit_ids.add(unit.id)
-                continue
+            # Unit is valid - add to valid units
+            # Get primary course (first one in the list)
+            primary_course = study_unit_data['courses'][0] if study_unit_data['courses'] else course_unit.course
             
-            # Note: Unit's year/semester can match either:
-            # 1. Course unit definition (when period_source == 'course'), OR
-            # 2. Unit year/semester definition as defined in TimeApp settings (when period_source == 'unit')
-            # Both are valid - no need to enforce matching between them
+            valid_units.append({
+                'unit_id': unit_id,
+                'unit_code': unit.code,
+                'unit_name': unit.name,
+                'teacher_id': unit.assigned_lecturer.id,
+                'teacher_name': f"{unit.assigned_lecturer.first_name} {unit.assigned_lecturer.last_name}".strip() or unit.assigned_lecturer.username,
+                'teacher_username': unit.assigned_lecturer.username,
+                'course_id': primary_course.id,
+                'course_name': primary_course.name,
+                'course_code': primary_course.code,
+                'semester': study_unit_data['semester'],
+                'student_count': study_unit_data['student_count']
+            })
             
-            # Get all students in the course and check if any are active for this unit
-            course_students = Student.objects.filter(
-                college=college,
-                course=course,
-                status='active'  # Pre-filter to reduce checks
-            )
+            # Track all courses for this unit
+            for course in study_unit_data['courses']:
+                if not any(c['course_id'] == course.id for c in unit_to_courses[unit_id]):
+                    unit_to_courses[unit_id].append({
+                        'course_id': course.id,
+                        'course_name': course.name,
+                        'course_code': course.code
+                    })
             
-            active_student_count = 0
-            exclusion_reasons = []
-            
-            for student in course_students:
-                is_active, reason = is_student_active_for_unit(student, unit, course_unit, period_source, college)
-                if is_active:
-                    active_student_count += 1
-                else:
-                    # Collect reasons for debugging (but don't fail on first non-active student)
-                    if reason and reason not in exclusion_reasons:
-                        exclusion_reasons.append(reason)
-            
-            if active_student_count > 0:
-                # Unit has at least one active student - add to valid units
-                valid_units.append({
-                    'unit_id': unit.id,
-                    'unit_code': unit.code,
-                    'unit_name': unit.name,
-                    'teacher_id': unit.assigned_lecturer.id,
-                    'teacher_name': f"{unit.assigned_lecturer.first_name} {unit.assigned_lecturer.last_name}".strip() or unit.assigned_lecturer.username,
-                    'teacher_username': unit.assigned_lecturer.username,
-                    'course_id': course.id,
-                    'course_name': course.name,
-                    'course_code': course.code,
-                    'semester': course_unit.semester if period_source == 'course' else unit.semester,
-                    'student_count': active_student_count
-                })
-                
-                # Track all courses for this unit
-                unit_to_courses[unit.id].append({
-                    'course_id': course.id,
-                    'course_name': course.name,
-                    'course_code': course.code
-                })
-                
-                processed_unit_ids.add(unit.id)
-            else:
-                # Unit excluded due to no active students
-                reason = 'No active students'
-                if exclusion_reasons:
-                    # Use the most common reason or combine them
-                    reason = f'No active students: {"; ".join(exclusion_reasons[:3])}'  # Limit to first 3 reasons
-                
-                excluded_units.append({
-                    'unit_id': unit.id,
-                    'unit_code': unit.code,
-                    'unit_name': unit.name,
-                    'course_code': course.code,
-                    'course_name': course.name,
-                    'teacher_name': f"{unit.assigned_lecturer.first_name} {unit.assigned_lecturer.last_name}".strip() if unit.assigned_lecturer else 'N/A',
-                    'reason': reason,
-                    'category': 'excluded'
-                })
-                processed_unit_ids.add(unit.id)
+            processed_unit_ids.add(unit_id)
         
         # Validation: Check if we have units and teachers
         if not valid_units:
@@ -1045,6 +1244,22 @@ def api_generate_timetable(request):
         timetable_obj.time_slots = time_slots
         timetable_obj.save()
         
+        # Invalidate cache for this timetable and related data
+        from django.core.cache import cache
+        cache_key = f'timetable:{college.id}:{current_academic_year}:{current_semester}'
+        cache.delete(cache_key)
+        
+        # Also invalidate related caches (courses, units, teachers for this year/semester)
+        cache.delete(f'courses:{college.id}:{current_academic_year}:{current_semester}')
+        cache.delete(f'units:{college.id}:{current_academic_year}:{current_semester}')
+        cache.delete(f'teachers:{college.id}:{current_academic_year}:{current_semester}')
+        
+        # Count unique courses from unit_to_courses
+        unique_courses = set()
+        for courses_list in unit_to_courses.values():
+            for course_info in courses_list:
+                unique_courses.add(course_info['course_id'])
+        
         return JsonResponse({
             'success': True,
             'timetable': timetable_data,
@@ -1054,7 +1269,7 @@ def api_generate_timetable(request):
             'assigned_units': len(assigned_units),
             'failed_units': failed_units,
             'excluded_units': excluded_units,  # Units excluded before generation
-            'total_courses': len(courses_with_students),
+            'total_courses': len(unique_courses),
             'academic_year': current_academic_year,
             'semester': current_semester,
             'status': 'draft',
@@ -1074,7 +1289,9 @@ def api_generate_timetable(request):
 @college_required
 @require_http_methods(["GET"])
 def api_get_timetable(request):
-    """Get timetable by academic year + semester combination"""
+    """Get timetable by academic year + semester combination with caching"""
+    from django.core.cache import cache
+    
     try:
         college = request.user.college
         academic_year = request.GET.get('academic_year')
@@ -1100,6 +1317,14 @@ def api_get_timetable(request):
                 'error': 'semester must be a valid integer'
             }, status=400)
         
+        # Cache key scoped by college, academic_year, and semester
+        cache_key = f'timetable:{college.id}:{academic_year}:{semester}'
+        
+        # Try to get from cache first
+        cached_data = cache.get(cache_key)
+        if cached_data is not None:
+            return JsonResponse(cached_data)
+        
         # Use YEAR + SEMESTER as primary key - get timetable for the specific year+semester combination
         # Try to get published timetable first, then draft
         timetable = TimeAppTimetable.objects.filter(
@@ -1114,7 +1339,7 @@ def api_get_timetable(request):
             excluded_units = [u for u in failed_units if u.get('category') == 'excluded']
             failed_after_generation = [u for u in failed_units if u.get('category') == 'failed_after_generation' or not u.get('category')]
             
-            return JsonResponse({
+            response_data = {
                 'success': True,
                 'timetable': timetable.timetable_data,
                 'days': timetable.days,
@@ -1125,10 +1350,10 @@ def api_get_timetable(request):
                 'semester': timetable.semester,
                 'status': timetable.status,
                 'timetable_id': timetable.id
-            })
+            }
         else:
             # Return empty timetable
-            return JsonResponse({
+            response_data = {
                 'success': True,
                 'timetable': {},
                 'days': [],
@@ -1139,7 +1364,12 @@ def api_get_timetable(request):
                 'semester': semester,
                 'status': None,
                 'timetable_id': None
-            })
+            }
+        
+        # Cache the response for 5 minutes (300 seconds)
+        cache.set(cache_key, response_data, 300)
+        
+        return JsonResponse(response_data)
     
     except Exception as e:
         import traceback
@@ -1220,6 +1450,11 @@ def api_publish_timetable(request):
         # Update status to published
         timetable.status = 'published'
         timetable.save()
+        
+        # Invalidate cache for this timetable
+        from django.core.cache import cache
+        cache_key = f'timetable:{college.id}:{timetable.academic_year}:{timetable.semester}'
+        cache.delete(cache_key)
         
         return JsonResponse({
             'success': True,

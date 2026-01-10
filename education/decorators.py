@@ -10,17 +10,24 @@ from .models import College
 
 
 def get_college_from_slug(college_slug):
-    """Helper to get college from slug"""
-    try:
-        college = College.objects.get(slug=college_slug) if hasattr(College, 'slug') else None
-        if not college:
-            # Fallback: try to get from slugified name
-            for c in College.objects.all():
-                if slugify(c.name) == college_slug:
-                    return c
-        return college
-    except College.DoesNotExist:
+    """Helper to get college from slug - uses first word of college name"""
+    if not college_slug:
         return None
+    
+    # Normalize the slug (lowercase, URL-safe)
+    normalized_slug = slugify(college_slug).lower()
+    
+    # Try to find college by matching first word slug
+    for college in College.objects.all():
+        if college.get_slug() == normalized_slug:
+            return college
+    
+    # Backward compatibility: try old full-name slug matching
+    for college in College.objects.all():
+        if slugify(college.name).lower() == normalized_slug:
+            return college
+    
+    return None
 
 
 def verify_college_access(view_func):

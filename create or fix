@@ -1341,3 +1341,310 @@ A unit is eligible for timetable generation **only if**:
 > * Ensure behavior is consistent on refresh, academic year change, and semester change
 >
 > Apply changes with a clean UI/UX, predictable behavior, and no unnecessary notifications.
+
+**PROMPT**
+
+> Make the following routing and performance updates while preserving existing functionality:
+>
+> **College Slug in URL**
+>
+> * Update the college slug generation logic so that the URL uses **only the first word of the college name**.
+>
+>   * Example:
+>
+>     * `Nova Technical College` → `/nova/`
+>     * `Cambridge International Institute` → `/cambridge/`
+> * Ensure the slug is:
+>
+>   * Lowercase
+>   * URL-safe
+>   * Deterministic (consistent across reloads)
+> * Maintain backward compatibility where possible (e.g. redirect old slugs to the new format).
+>
+> **Indexing & Caching (Performance Confirmation)**
+>
+> * Confirm and implement proper **database indexing** for all frequently queried fields, especially:
+>
+>   * `college_id`
+>   * `academic_year`
+>   * `semester`
+      'Studentid'
+>   * timetable lookup keys (year + semester)
+> * Implement **server-side caching** for:
+>
+>   * Timetable fetch queries
+>   * Courses, units, and teachers lists
+> * Ensure cache is:
+>
+>   * Invalidated on timetable regeneration or data updates
+>   * Scoped per college, academic year, and semester
+>
+> **Outcome**
+>
+> * URLs are clean and minimal
+> * Timetable and dashboard load faster
+> * No change to user-facing behavior other than performance improvements and cleaner URLs
+>
+> Do not include explanations—apply changes cleanly and efficiently.
+
+**PROMPT**
+
+> Update the **Courses section** in the timetable module with the following strict requirements:
+>
+> **Courses Button Content**
+>
+> * Remove all existing content currently displayed under the Courses button.
+> * Replace it with a **compact table view** rendered **directly below the Courses button** (no floating or modal layouts).
+>
+> **Data to Display**
+>
+> * Include **only courses that qualify for timetable generation**, following existing qualification rules.
+> * A course qualifies **only if it has active students** in the **selected Academic Year**.
+> * Do **not** display courses with zero students for the selected year.
+>
+> **Table Structure**
+>
+> * Display data in **table form** with **minimal row height** and compact spacing.
+> * Columns must include:
+>
+>   * **Course Code** (do not display course name)
+      total units for the course
+>   * **Academic Year**
+>   * **Semester from the selected students**
+>   * **Total Student Count**
+>
+> **Grouping & Aggregation**
+>
+> * Group results **only by course**.
+> * Student count must reflect the **exact number of active students** enrolled in that course for the selected year.
+>
+> **Behavior Rules**
+>
+> * Data must refresh when Academic Year or Semester changes.
+> * If no qualifying courses exist, show an empty state (table header only or grid placeholder).
+> * Do not auto-generate timetables or trigger notifications from this view.
+>
+> **Constraints**
+>
+> * Do not alter database schemas
+> * Do not introduce modal dialogs
+> * Maintain performance optimizations (indexes and caching already in place)
+> * Keep UI clean, compact, and aligned with the timetable workflow
+>
+> Apply changes precisely and consistently.
+**PROMPT**
+
+> Add a **new button positioned next to the Units button** in the timetable module with the following behavior and constraints: NAMED "REQUIRED"
+>
+> **Button & Interaction**
+>
+> * Place the button **inline, next to the Units button** (no floating or modal layouts).
+> * On **hover** (not click), display an **CONTAINER/panel** directly below the button SHOULD NOT GO AWAY ALNESS POINTER LEAVES THE CONTAINER.
+>
+> **Data to Display on Hover**
+>
+> * Use the **currently selected Academic Year** as the primary filter.
+> * Retrieve **all students who signed in / are active in that Academic Year**.
+> * For each student, determine and display:
+>
+>   * **Course Code**
+>   * **Year of Study and Semester** (formatted as: `Year 1 Sem 1`, `Year 2 Sem 2`, etc.)
+>
+> **Display Rules**
+>
+> * Data should be displayed in a **compact table format**:
+>
+>   * Minimal row height
+>   * Readable but dense layout
+> * Do not display student names or personal details.
+> * Only show students who qualify under existing timetable rules.
+>
+> **Behavior**
+>
+> * Content updates automatically when the Academic Year selection changes.
+> * Do not trigger any generation logic, toasts, or confirmations.
+> * If no students exist for the selected Academic Year, show an empty state.
+>
+> **Constraints**
+>
+> * Do not use modal dialogs
+> * Do not center floating elements
+> * Keep the hover panel lightweight and performant
+> * Respect existing indexing and caching strategies
+>
+> Implement cleanly with predictable UI behavior and minimal visual noise.
+
+
+
+**PROMPT**
+
+> Extend the timetable controls by adding a **new button labeled `STUDY`**, driven by the same dataset used by the **Required** button, with the following precise behavior:
+>
+> **Button Placement & Interaction**
+>
+> * Place the **STUDY** button inline with the existing buttons (next to Units / Required).
+> * Use the **same hover behavior** as the Required button:
+>
+>   * On hover, display an **inline panel directly below the button**
+>   * No modal or centered floating elements
+>
+> **Data Source (Critical)**
+>
+> * Reuse the **student dataset already computed for the Required button** (no re-fetching if cached).
+> * Dataset is filtered by the **selected Academic Year** and existing timetable qualification rules.
+>
+> **Units Resolution Logic**
+>
+> * From the Required dataset:
+>
+>   * Resolve **all units that fall under the students’ Course + Year of Study + Semester**
+> * If a unit belongs to **multiple courses**, treat it as **one unique unit**.
+>
+> **Display Content (Hover Panel)**
+>
+> * Show a **compact list or table** with minimal row height.
+> * Each row must display:
+>
+>   * **Unit Code**
+>   * **Year of Study AND SEMESTER**
+>   * **Total Students** taking that unit
+>
+> **Counts & Summaries**
+>
+> * At the **top of the hover panel**, display:
+>
+>   * **Total Units (filtered/derived set)**
+>   * **Total Units in the Database**
+> * Also ensure the **Required button hover panel** displays:
+>
+>   * **Total Students**
+>   * **Total Units** (derived from the same dataset)
+>
+> **Behavior Rules**
+>
+> * Data refreshes automatically when Academic Year changes.
+> * Do not trigger timetable generation, regeneration prompts, or toasts.
+> * If no qualifying data exists, show an empty but structured state.
+>
+> **Constraints**
+>
+> * Do not introduce modal dialogs
+> * Do not change database schemas
+> * Maintain indexing and caching optimizations
+> * Keep UI compact, readable, and aligned directly under the button
+>
+> Implement this cleanly, ensuring correctness of counts, deduplication of units, and consistent hover behavior.
+
+**PROMPT**
+
+> Update the timetable generation workflow to use the **full unit set produced by the STUDY button**, with the following strict execution and reporting rules:
+>
+> **Generation Input (Critical)**
+>
+> * Use **all unique units returned from the STUDY dataset** as the **only input** for timetable generation.
+> * Do not pull units from any other source once STUDY is computed.
+> * Ensure units mapped to multiple courses are treated as **single units** during generation.
+>
+> **Generate Button Behavior**
+>
+> * When the **Generate Timetable** button is clicked:
+>
+>   * Run the generation process **to completion in a single flow**
+>   * Do not stop, partially generate, or silently fail
+>   * Do not require additional user interaction once generation starts
+>
+> **Slot Allocation Rules**
+>
+> * Attempt to allocate **every unit** to a valid timetable slot following all existing constraints (teachers, halls, time, capacity, qualification rules).
+> * If a unit **cannot be assigned a slot for any reason**:
+>
+>   * Do **not discard it**
+>   * Add it explicitly to a **FAILED section**
+>
+> **Failed Section**
+>
+> * Maintain a clearly defined **Failed Units list**.
+> * For each failed unit, store and expose:
+>
+>   * **Unit Code**
+>   * **Reason for failure** (e.g. no available slots, no qualified teacher, hall capacity conflict, rule violation)
+>
+> **Tooltip Feedback**
+>
+> * In the UI, attach a **hover tooltip** to each failed unit entry.
+> * Tooltip must clearly explain **why the unit failed to be scheduled**.
+> * Use inline hover behavior (no modals, no centered popups).
+>
+> **Post-Generation State**
+>
+> * Successfully scheduled units are rendered in the timetable grid.
+> * Failed units remain visible in the Failed section until regeneration or context change.
+> * Do not auto-regenerate or retry failed units unless the user explicitly regenerates.
+>
+> **Constraints**
+>
+> * Do not change database schemas
+> * Do not show toast notifications
+> * Maintain performance optimizations (indexes and caching)
+> * Ensure deterministic, debuggable behavior
+>
+> Implement this so timetable generation is **complete, transparent, and auditable**, with no silent failures.
+
+**PROMPT**
+
+> Apply the following functional and UI changes across the student management and dashboard modules, without altering unrelated behavior:
+>
+> **Student Edit – Password Handling**
+>
+> * In the **Student Edit** form, add **one password field** that:
+>
+>   * Displays the student’s **current password in plain text**
+>   * Is editable
+> * On save:
+>
+>   * Persist the updated password **directly to the database**
+> * Do not add confirmation fields or validation beyond existing save logic.
+>
+> **Role-Based Access (Timetable Button)**
+>
+> * Restrict visibility of the **Timetable button** so that **only users with roles**:
+>
+>   * `Registrar`
+>   * `Principal`
+>     can see it.
+> * All other roles must not see or access the button.
+>
+> **College Dashboard Sidebar**
+>
+> * In the **college dashboard sidebar**, hide the **Timetable section entirely**:
+>
+>   * Use `display: none`
+>   * Do not render placeholders or empty menu items
+>
+> **Student Dashboard – Academic Context**
+>
+> * In the **Student Dashboard**:
+>
+>   * Display a **Year dropdown** based on the **total number of years defined for the student’s selected course**
+>   * Do not exceed the course duration
+>   * By default:
+>
+>     * Preselect the student’s **current Year of Study**
+>     * Preselect the student’s **current Semester**
+>
+> **Units Display (Student Dashboard)**
+>
+> * Display units in a **table layout** (not cards or lists).
+> * Table columns must include:
+>
+>   * **Unit Code**
+>   * **Unit Name**
+>   * **Lecturer**
+>
+> **Constraints**
+>
+> * Do not change database schemas beyond what is required for password saving
+> * Maintain existing permissions and access rules
+> * Keep UI clean and consistent with existing dashboard layouts
+>
+> Implement changes precisely and ensure predictable behavior across roles and dashboards.
