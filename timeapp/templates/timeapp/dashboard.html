@@ -1408,17 +1408,32 @@
                 Draft
             </div>
 
-            <!-- Generate New Button -->
+            <!-- Generate New Button (Registrar only) -->
+            {% if user.is_registrar %}
             <button class="generate-btn" id="generateBtn">
                 <i class="fas fa-plus"></i>
                 <span>GENERATE NEW</span>
             </button>
+            {% else %}
+            <button class="generate-btn" id="generateBtn" disabled style="opacity: 0.5; cursor: not-allowed;">
+                <i class="fas fa-plus"></i>
+                <span>GENERATE NEW</span>
+            </button>
+            {% endif %}
 
             <!-- Publish Button -->
             <button class="publish-btn" id="publishBtn" disabled>
                 <i class="fas fa-check-circle"></i>
                 <span>PUBLISH</span>
             </button>
+
+            <!-- Delete Button (Registrar only) -->
+            {% if user.is_registrar %}
+            <button class="publish-btn" id="deleteBtn" style="background: var(--danger-color);" disabled>
+                <i class="fas fa-trash"></i>
+                <span>DELETE</span>
+            </button>
+            {% endif %}
         </div>
     </nav>
 
@@ -1747,20 +1762,24 @@
         function updateTimetableStatus() {
             const statusIndicator = document.getElementById('timetableStatus');
             const publishBtn = document.getElementById('publishBtn');
+            const deleteBtn = document.getElementById('deleteBtn');
             
             if (timetableState.status === 'draft') {
                 statusIndicator.style.display = 'block';
                 statusIndicator.className = 'timetable-status draft';
                 statusIndicator.textContent = 'Draft';
                 publishBtn.disabled = false;
+                if (deleteBtn) deleteBtn.disabled = false;
             } else if (timetableState.status === 'published') {
                 statusIndicator.style.display = 'block';
                 statusIndicator.className = 'timetable-status published';
                 statusIndicator.textContent = 'Published';
                 publishBtn.disabled = true;
+                if (deleteBtn) deleteBtn.disabled = false;
             } else {
                 statusIndicator.style.display = 'none';
                 publishBtn.disabled = true;
+                if (deleteBtn) deleteBtn.disabled = true;
             }
         }
         
@@ -1847,6 +1866,12 @@
         
         const generateBtn = document.getElementById('generateBtn');
         generateBtn.addEventListener('click', async () => {
+            // Check if user is registrar (backend check is also in place)
+            const isRegistrar = {% if user.is_registrar %}true{% else %}false{% endif %};
+            if (!isRegistrar) {
+                alert('Only users with Registrar role can generate timetables.');
+                return;
+            }
             // Get selected year and semester
             const yearSelect = document.getElementById('academicYearSelect');
             const semesterSelect = document.getElementById('semesterSelect');
@@ -1874,15 +1899,42 @@
                 
                 // Check if draft exists - allow regeneration
                 if (checkData.status === 'draft') {
-                    // Draft exists - show subtle tip asking if user wants to regenerate
+                    // Draft exists - ask for confirmation to delete and regenerate
                     showConfirmationToast(
-                        `A draft timetable exists for ${selectedYear} Semester ${selectedSemester}. Regenerate with fresh random assignment?`,
+                        `A draft timetable exists for ${selectedYear} Semester ${selectedSemester}. Delete the draft and generate a fresh timetable?`,
                         async () => {
-                            // User confirmed - proceed with regeneration
-                            await generateTimetable(selectedYear, selectedSemester, true);
+                            // User confirmed - delete draft first, then regenerate
+                            try {
+                                // Delete the existing draft
+                                const deleteResponse = await fetch('/time/api/timetable/delete/', {
+                                    method: 'DELETE',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'X-CSRFToken': getCookie('csrftoken')
+                                    },
+                                    body: JSON.stringify({
+                                        timetable_id: checkData.timetable_id,
+                                        academic_year: selectedYear,
+                                        semester: selectedSemester
+                                    })
+                                });
+                                
+                                const deleteData = await deleteResponse.json();
+                                
+                                if (deleteData.success) {
+                                    // Clear current state
+                                    clearTimetable();
+                                    // Now generate fresh timetable
+                                    await generateTimetable(selectedYear, selectedSemester, false);
+                                } else {
+                                    showToast(`Error deleting draft: ${deleteData.error || 'Unknown error'}`, 'error');
+                                }
+                            } catch (error) {
+                                showToast(`Error: ${error.message}`, 'error');
+                            }
                         },
                         () => {
-                            // User cancelled - do nothing (no toast)
+                            // User cancelled
                         }
                     );
                 } else {
@@ -1956,6 +2008,70 @@
             }
         }
         
+        // Delete Button Handler
+        const deleteBtn = document.getElementById('deleteBtn');
+        if (deleteBtn) {
+            deleteBtn.addEventListener('click', async () => {
+                if (!timetableState.timetableId && !timetableState.academicYear) {
+                    showToast('No timetable to delete', 'warning');
+                    return;
+                }
+                
+                // Show confirmation toast
+                showConfirmationToast(
+                    `Are you sure you want to delete the timetable for ${timetableState.academicYear} Semester ${timetableState.semester}? This action cannot be undone.`,
+                    async () => {
+                        deleteBtn.disabled = true;
+                        const originalContent = deleteBtn.innerHTML;
+                        deleteBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Deleting...</span>';
+                        
+                        try {
+                            const response = await fetch('/time/api/timetable/delete/', {
+                                method: 'DELETE',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'X-CSRFToken': getCookie('csrftoken')
+                                },
+                                body: JSON.stringify({
+                                    timetable_id: timetableState.timetableId,
+                                    academic_year: timetableState.academicYear,
+                                    semester: timetableState.semester
+                                })
+                            });
+                            
+                            const data = await response.json();
+                            
+                            if (data.success) {
+                                // Clear timetable state
+                                timetableState.timetableData = {};
+                                timetableState.failedUnits = [];
+                                timetableState.excludedUnits = [];
+                                timetableState.timetableId = null;
+                                timetableState.status = null;
+                                
+                                // Clear the grid
+                                clearTimetable();
+                                updateFailedUnits();
+                                updateTimetableStatus();
+                                
+                                showToast('Timetable deleted successfully', 'success');
+                            } else {
+                                showToast(`Error: ${data.error || 'Failed to delete timetable'}`, 'error');
+                            }
+                        } catch (error) {
+                            showToast(`Error: ${error.message}`, 'error');
+                        } finally {
+                            deleteBtn.disabled = false;
+                            deleteBtn.innerHTML = originalContent;
+                        }
+                    },
+                    () => {
+                        // User cancelled
+                    }
+                );
+            });
+        }
+
         // Publish Button Handler
         const publishBtn = document.getElementById('publishBtn');
         publishBtn.addEventListener('click', async () => {

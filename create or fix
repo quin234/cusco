@@ -1605,9 +1605,9 @@ A unit is eligible for timetable generation **only if**:
 >   * Persist the updated password **directly to the database**
 > * Do not add confirmation fields or validation beyond existing save logic.
 >
-> **Role-Based Access (Timetable Button)**
+> **Role-Based Access (Time Button)**
 >
-> * Restrict visibility of the **Timetable button** so that **only users with roles**:
+> * Restrict visibility of the **Time button** so that **only users with roles**:
 >
 >   * `Registrar`
 >   * `Principal`
@@ -1648,3 +1648,156 @@ A unit is eligible for timetable generation **only if**:
 > * Keep UI clean and consistent with existing dashboard layouts
 >
 > Implement changes precisely and ensure predictable behavior across roles and dashboards.
+
+**PROMPT**
+
+> Apply the following role-based controls and timetable access enhancements in the **timeapp** and **college dashboard**:
+>
+> **Generate Button – Role Restriction**
+>
+> * In the **timeapp**, ensure the **Generate Timetable** button is:
+>
+>   * **Enabled only for users with the `Registrar` role**
+>   * **Greyed out / disabled** for all other roles (including lecturers, students, admins)
+> * Disabled users must not be able to trigger generation via UI or direct action.
+>
+> **College Sidebar – MYTIME Button**
+>
+> * Add a new sidebar button labeled **`MYTIME`**.
+> * When clicked:
+>
+>   * Open a timetable view for the **currently logged-in user**
+>   * Behavior must mirror the **Student Timetable view** (same layout and rules).
+>
+> **Lecturer Timetable Access**
+>
+> * Ensure **every lecturer can view their own timetable** via MYTIME without seeing other lecturers’ data by default.
+> * Timetable must be filtered strictly by the logged-in lecturer’s assignments.
+>
+> **Lecturer Dropdown (Switch View)**
+>
+> * In the MYTIME timetable view, add a **Lecturer dropdown**:
+>
+>   * List **all lecturers** (subject to existing permissions).
+>   * On lecturer selection change:
+>
+>     * Load and display the **selected lecturer’s timetable**.
+> * Default selection must always be the **logged-in lecturer**.
+>
+> **Behavior & Constraints**
+>
+> * Do not allow timetable generation from MYTIME.
+> * Maintain existing indexing and caching for fast timetable loads.
+> * Do not introduce modal dialogs or toast notifications.
+> * Ensure access control is enforced both at UI and backend level.
+>
+> Implement changes cleanly, ensuring secure role enforcement and consistent timetable behavior for students and lecturers.
+
+**PROMPT**
+
+> Fix the following functional issues and complete missing behaviors in the **MYTIME** and **timeapp** modules, without changing existing schemas unless absolutely required:
+>
+> **MYTIME – Infinite Spinner Fix**
+>
+> * Resolve the issue where clicking **MYTIME** causes the loading spinner to loop indefinitely with no data returned.
+> * Ensure that:
+>
+>   * The timetable request always resolves (success or empty state).
+>   * If no timetable exists for the logged-in user, return a **valid empty response** and stop the spinner.
+>   * UI must render an empty grid or clear “No timetable available” state instead of hanging.
+>
+> **Lecturer Dropdown – Empty Timetable Handling**
+>
+> * Fix the Lecturer dropdown behavior so that:
+>
+>   * It lists **all available lecturers**, including those **without any timetable**.
+>   * When a lecturer with **no timetable** is selected:
+>
+>     * Do not spin indefinitely
+>     * Display an empty timetable grid with a clear empty state
+>
+> **timeapp – Delete Timetable Button**
+>
+> * Add a **DELETE** button in the timeapp interface.
+> * The button must:
+>
+>   * Delete the **currently active timetable** (based on Academic Year + Semester).
+>   * Be restricted to authorized roles (same level as Generate/Delete permissions).
+>   * On successful delete:
+>
+>     * Clear the timetable grid
+>     * Reset the state to “no timetable exists”
+>     * Invalidate any related cache
+>
+> **Draft Regeneration Fix**
+>
+> * Fix the issue where clicking **Regenerate Draft** does nothing.
+> * Ensure that:
+>
+>   * Clicking regenerate actually triggers timetable regeneration
+>   * Old draft data is cleared before regeneration
+>   * The UI updates correctly after regeneration completes
+>
+> **General Stability Rules**
+>
+> * All async calls must resolve or fail gracefully (no unresolved promises).
+> * Spinners must always stop once a response is returned.
+> * Do not introduce modal dialogs or toast notifications.
+> * Maintain indexing and caching logic already in place.
+>
+> Implement these fixes to ensure **predictable behavior, proper empty states, and no infinite loading conditions** across MYTIME and timeapp.
+FAILED
+
+
+**PROMPT**
+
+> Apply the following enhancements and fixes to the **timeapp** and MYTIME module:
+>
+> **MYTIME Timetable Grid**
+>
+> * Clicking the **MYTIME** button should display a **timetable grid**:
+>
+>   * **Days of the week as columns**
+>   * **Time slots as rows**
+> * Populate the grid with the logged-in LECTURER'S timetable ( lecturers registrar or principal with units assigned ).
+> * Ensure  cells remain blank if no assignment exists.
+>
+> **Lecturer Dropdown Behavior**
+>
+> * Add a **Lecturer dropdown** above the grid:
+>
+>   * List all lecturers (respect existing permissions).
+>   * Default selection is the **logged-in lecturer**.
+> * On dropdown change:
+>
+>   * Load the **selected lecturer’s timetable**
+>   * If no timetable exists for the selected lecturer, display a **“No timetable available”** message in the grid.
+>
+> **Delete Timetable Button**
+>
+> * Add a **Delete** button in the timeapp.
+> * Clicking it should:
+>
+>   * Delete the **currently active timetable** (Draft or Generated) for the selected Academic Year + Semester.
+>   * Prompt for confirmation before deletion.
+>
+> **Regenerate Draft Fix**
+>
+> * Fix the **Regenerate Draft** workflow:
+>
+>   * If the user clicks regenerate but does nothing else, the system should:
+>     ask for confimation 
+>     * **Delete any available draft timetable**
+>     * Generate a **fresh timetable** from the STUDY dataset.
+>   * Ensure the grid updates immediately after regeneration.
+> * Provide proper error handling if some units fail to schedule (add to Failed section with tooltip).
+>
+> **Constraints & Behavior**
+>
+> * Maintain role-based access: only Registrars can generate or delete timetables.
+> * Keep hover tooltips for failed units.
+> * Maintain existing indexing and caching for fast loads.
+> * Do not use modal popups or floating forms or java confirmations only toast.
+> * Ensure predictable behavior on Academic Year or Semester change.
+
+This ensures the **grid layout**, **dropdown filtering**, **delete functionality**, and **draft regeneration** all work smoothly and consistently.

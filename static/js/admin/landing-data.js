@@ -3321,6 +3321,19 @@
             document.getElementById('student-sponsorship-discount-type').value = student.sponsorship_discount_type || '';
             document.getElementById('student-sponsorship-discount-value').value = student.sponsorship_discount_value || '';
             
+            // Load password (if available) - fetch from API to get current password
+            try {
+                const response = await apiCall(`students/${id}/`);
+                if (response && response.password) {
+                    document.getElementById('student-password').value = response.password;
+                } else {
+                    document.getElementById('student-password').value = '';
+                }
+            } catch (error) {
+                console.error('Error loading student password:', error);
+                document.getElementById('student-password').value = '';
+            }
+            
             // Show/hide sponsorship fields based on checkbox
             const sponsorshipFields = document.getElementById('sponsorship-fields');
             if (student.is_sponsored && sponsorshipFields) {
@@ -3361,6 +3374,7 @@
             document.getElementById('student-is-sponsored').disabled = false;
             document.getElementById('student-sponsorship-discount-type').disabled = false;
             document.getElementById('student-sponsorship-discount-value').disabled = false;
+            document.getElementById('student-password').disabled = false;
             
             // Update modal title
             document.getElementById('student-modal-title').textContent = 'Edit Student';

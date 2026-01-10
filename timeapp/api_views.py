@@ -620,6 +620,13 @@ def api_classrooms(request):
 @require_http_methods(["POST"])
 def api_generate_timetable(request):
     """Generate timetable based on inclusion and scheduling rules"""
+    # Restrict to Registrar role only
+    if not request.user.is_registrar():
+        return JsonResponse({
+            'success': False,
+            'error': 'Only users with Registrar role can generate timetables.'
+        }, status=403)
+    
     try:
         college = request.user.college
         
@@ -661,6 +668,13 @@ def api_generate_timetable(request):
             else:
                 # Draft exists - update it instead of creating new
                 timetable_obj = existing_timetable
+                # If regenerate flag is set, clear old data before regeneration
+                if regenerate:
+                    timetable_obj.timetable_data = {}
+                    timetable_obj.failed_units = []
+                    timetable_obj.days = []
+                    timetable_obj.time_slots = []
+                    timetable_obj.save()
         else:
             # No timetable exists - create new draft
             timetable_obj = TimeAppTimetable.objects.create(
@@ -1370,6 +1384,98 @@ def api_get_timetable(request):
         cache.set(cache_key, response_data, 300)
         
         return JsonResponse(response_data)
+    
+    except Exception as e:
+        import traceback
+        return JsonResponse({
+            'success': False,
+            'error': str(e),
+            'traceback': traceback.format_exc()
+        }, status=500)
+
+
+@login_required
+@college_required
+@require_http_methods(["DELETE"])
+def api_delete_timetable(request):
+    """Delete a timetable by academic year + semester combination"""
+    from django.core.cache import cache
+    
+    # Restrict to Registrar role only
+    if not request.user.is_registrar():
+        return JsonResponse({
+            'success': False,
+            'error': 'Only users with Registrar role can delete timetables.'
+        }, status=403)
+    
+    try:
+        college = request.user.college
+        
+        try:
+            data = json.loads(request.body)
+        except (json.JSONDecodeError, AttributeError):
+            return JsonResponse({
+                'success': False,
+                'error': 'Invalid JSON'
+            }, status=400)
+        
+        academic_year = data.get('academic_year')
+        semester = data.get('semester')
+        timetable_id = data.get('timetable_id')
+        
+        if not academic_year or not semester:
+            return JsonResponse({
+                'success': False,
+                'error': 'academic_year and semester are required'
+            }, status=400)
+        
+        try:
+            semester = int(semester)
+        except (ValueError, TypeError):
+            return JsonResponse({
+                'success': False,
+                'error': 'semester must be a valid integer'
+            }, status=400)
+        
+        # Find timetable to delete
+        if timetable_id:
+            try:
+                timetable = TimeAppTimetable.objects.get(
+                    pk=timetable_id,
+                    college=college,
+                    academic_year=academic_year,
+                    semester=semester
+                )
+            except TimeAppTimetable.DoesNotExist:
+                return JsonResponse({
+                    'success': False,
+                    'error': 'Timetable not found'
+                }, status=404)
+        else:
+            # Find by year + semester
+            timetable = TimeAppTimetable.objects.filter(
+                college=college,
+                academic_year=academic_year,
+                semester=semester
+            ).first()
+            
+            if not timetable:
+                return JsonResponse({
+                    'success': False,
+                    'error': 'Timetable not found'
+                }, status=404)
+        
+        # Delete the timetable
+        timetable.delete()
+        
+        # Invalidate cache
+        cache_key = f'timetable:{college.id}:{academic_year}:{semester}'
+        cache.delete(cache_key)
+        
+        return JsonResponse({
+            'success': True,
+            'message': 'Timetable deleted successfully'
+        })
     
     except Exception as e:
         import traceback

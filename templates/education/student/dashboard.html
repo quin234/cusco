@@ -1687,11 +1687,7 @@
                                 <div class="modern-select-wrapper">
                                     <select id="units-year-filter" class="modern-select">
                                         <option value="">All Years</option>
-                                        <option value="1">Year 1</option>
-                                        <option value="2">Year 2</option>
-                                        <option value="3">Year 3</option>
-                                        <option value="4">Year 4</option>
-                                        <option value="5">Year 5</option>
+                                        <!-- Options will be populated dynamically based on course duration -->
                                     </select>
                                     <i class="fas fa-chevron-down select-arrow"></i>
                                 </div>
@@ -1710,11 +1706,24 @@
                         </div>
                     </div>
 
-                    <!-- Units Display - Form-based Cards -->
-                    <div class="units-grid" id="units-container">
-                        <div class="loading-state">
-                            <i class="fas fa-spinner fa-spin"></i> Loading units...
-                        </div>
+                    <!-- Units Display - Table Layout -->
+                    <div class="table-container">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Unit Code</th>
+                                    <th>Unit Name</th>
+                                    <th>Lecturer</th>
+                                </tr>
+                            </thead>
+                            <tbody id="units-container">
+                                <tr>
+                                    <td colspan="3" class="loading-row">
+                                        <i class="fas fa-spinner fa-spin"></i> Loading units...
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
             </div>
@@ -2301,8 +2310,11 @@
             if (sectionId === 'dashboard-section') {
                 loadDashboardData();
             } else if (sectionId === 'units-section') {
-                // Ensure semester dropdown is populated before loading units
-                populateSemesterDropdown('units-semester-filter', true).then(() => {
+                // Populate year dropdown and semester dropdown before loading units
+                Promise.all([
+                    populateUnitsYearDropdown(),
+                    populateSemesterDropdown('units-semester-filter', true)
+                ]).then(() => {
                     loadUnits();
                 });
             } else if (sectionId === 'signin-section') {
@@ -2389,54 +2401,91 @@
                 const response = await fetch(`/api/${window.COLLEGE_SLUG}/student/course-units/?${params}`);
                 const data = await response.json();
                 
-                const container = document.getElementById('units-container');
+                const tbody = document.getElementById('units-container');
                 if (data.units && data.units.length > 0) {
-                    container.innerHTML = data.units.map(unit => `
-                        <div class="unit-card">
-                            <div class="unit-header">
-                                <div class="unit-code">${(unit.code || '').toUpperCase() || '-'}</div>
-                                <span class="unit-badge">
-                                    <i class="fas fa-calendar"></i>
-                                    Year ${unit.year_of_study || '-'}
-                                </span>
-                            </div>
-                            <div class="unit-name">${unit.name || '-'}</div>
-                            <div class="unit-details">
-                                <div class="unit-detail-item">
-                                    <i class="fas fa-book-open"></i>
-                                    <span class="unit-detail-label">Semester:</span>
-                                    <span class="unit-detail-value">${unit.semester || '-'}</span>
-                                </div>
-                                <div class="unit-detail-item">
-                                    <i class="fas fa-chalkboard-teacher"></i>
-                                    <span class="unit-detail-label">Lecturer:</span>
-                                    <span class="unit-detail-value">${unit.lecturer_name || 'Not assigned'}</span>
-                                </div>
-                                <div class="unit-detail-item">
-                                    <i class="fas ${unit.is_enrolled ? 'fa-check-circle' : 'fa-clock'}"></i>
-                                    <span class="unit-detail-label">Status:</span>
-                                    <span class="unit-detail-value">${unit.is_enrolled ? 'Enrolled' : 'Not Enrolled'}</span>
-                                </div>
-                            </div>
-                        </div>
+                    tbody.innerHTML = data.units.map(unit => `
+                        <tr>
+                            <td>${(unit.code || '').toUpperCase() || '-'}</td>
+                            <td>${unit.name || '-'}</td>
+                            <td>${unit.lecturer_name || 'Not assigned'}</td>
+                        </tr>
                     `).join('');
                 } else {
-                    container.innerHTML = `
-                        <div class="empty-state">
-                            <i class="fas fa-book-open"></i>
-                            <p>${data.message || 'No course units found for your current progress'}</p>
-                        </div>
+                    tbody.innerHTML = `
+                        <tr>
+                            <td colspan="3" class="empty-state">
+                                <i class="fas fa-book-open"></i>
+                                <p>${data.message || 'No course units found for your current progress'}</p>
+                            </td>
+                        </tr>
                     `;
                 }
             } catch (error) {
                 console.error('Error loading units:', error);
-                const container = document.getElementById('units-container');
-                container.innerHTML = `
-                    <div class="empty-state">
-                        <i class="fas fa-exclamation-triangle"></i>
-                        <p>Error loading units. Please try again.</p>
-                    </div>
+                const tbody = document.getElementById('units-container');
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="3" class="empty-state">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <p>Error loading units. Please try again.</p>
+                        </td>
+                    </tr>
                 `;
+            }
+        }
+        
+        // Populate year dropdown based on course duration
+        async function populateUnitsYearDropdown() {
+            const yearSelect = document.getElementById('units-year-filter');
+            if (!yearSelect) return;
+            
+            try {
+                // Get student's course information
+                const dashboardResponse = await fetch(`/api/${window.COLLEGE_SLUG}/student/dashboard/overview/`);
+                const dashboardData = await dashboardResponse.json();
+                
+                const courseDuration = dashboardData.course_duration || dashboardData.course?.duration_years || 5;
+                const currentYear = dashboardData.year_of_study || {% if student.year_of_study %}{{ student.year_of_study }}{% else %}1{% endif %};
+                const currentSemester = dashboardData.current_semester || {% if student.current_semester %}{{ student.current_semester }}{% else %}1{% endif %};
+                
+                // Clear existing options
+                yearSelect.innerHTML = '<option value="">All Years</option>';
+                
+                // Populate years based on course duration
+                for (let i = 1; i <= courseDuration; i++) {
+                    const option = document.createElement('option');
+                    option.value = i;
+                    option.textContent = `Year ${i}`;
+                    yearSelect.appendChild(option);
+                }
+                
+                // Preselect current year
+                if (currentYear) {
+                    yearSelect.value = currentYear;
+                }
+                
+                // Also preselect current semester
+                const semesterSelect = document.getElementById('units-semester-filter');
+                if (semesterSelect && currentSemester) {
+                    // Wait for semester dropdown to be populated
+                    setTimeout(() => {
+                        semesterSelect.value = currentSemester;
+                        // Trigger loadUnits if both are set
+                        if (yearSelect.value && semesterSelect.value) {
+                            loadUnits();
+                        }
+                    }, 100);
+                }
+            } catch (error) {
+                console.error('Error populating year dropdown:', error);
+                // Fallback: use default 1-5 years
+                yearSelect.innerHTML = '<option value="">All Years</option>';
+                for (let i = 1; i <= 5; i++) {
+                    const option = document.createElement('option');
+                    option.value = i;
+                    option.textContent = `Year ${i}`;
+                    yearSelect.appendChild(option);
+                }
             }
         }
 
@@ -3635,6 +3684,8 @@
             // Populate all semester dropdowns on page load
             if (window.COLLEGE_SLUG) {
                 populateAllSemesterDropdowns();
+                // Populate units year dropdown based on course duration
+                populateUnitsYearDropdown();
             }
             
             const navLinks = document.querySelectorAll('.nav-link[data-section]');

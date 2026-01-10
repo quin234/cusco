@@ -101,5 +101,6 @@ def dashboard(request):
         'current_semester': current_semester,
         'academic_year_choices': mark_safe(json.dumps(academic_year_choices)),
         'semester_choices': mark_safe(json.dumps(semester_choices)),
+        'user': request.user,  # Pass user for role checking
     }
     return render(request, 'timeapp/dashboard.html', context)

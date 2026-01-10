@@ -3512,10 +3512,16 @@
                         <span>Lecturers</span>
                     </a>
                 </li>
-                <li class="nav-item" data-section="timetable-section">
+                <li class="nav-item" data-section="timetable-section" style="display: none;">
                     <a href="#" class="nav-link" data-section="timetable-section">
                         <i class="fas fa-calendar-alt"></i>
                         <span>Timetable</span>
+                    </a>
+                </li>
+                <li class="nav-item" data-section="mytime-section">
+                    <a href="#" class="nav-link" data-section="mytime-section">
+                        <i class="fas fa-clock"></i>
+                        <span>MYTIME</span>
                     </a>
                 </li>
                 <li class="nav-item" data-section="settings-section">
@@ -4424,10 +4430,36 @@
         </div>
 
         <!-- Timetable Section -->
+        <div class="content-section" id="mytime-section">
+            <div class="page-header">
+                <h1 class="page-title">MYTIME</h1>
+                <p class="page-subtitle">View your personal timetable</p>
+            </div>
+            
+            <div class="content-card">
+                <div class="card-header">
+                    <h3 class="card-title">My Timetable</h3>
+                    <div style="display: flex; gap: 12px; align-items: center;">
+                        <label for="mytime-lecturer-select" style="font-size: 14px; color: var(--text-secondary);">Lecturer:</label>
+                        <select id="mytime-lecturer-select" class="form-select" style="width: auto; min-width: 200px;">
+                            <option value="">Loading...</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="mytime-timetable-container">
+                        <div class="loading-state">
+                            <i class="fas fa-spinner fa-spin"></i> Loading timetable...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="content-section" id="timetable-section">
             <div class="page-header">
                 <h1 class="page-title">Timetable</h1>
-                {% if user.is_college_admin %}
+                {% if user.is_registrar or user.is_principal %}
                 <button class="btn btn-primary" onclick="openTimetableModal()">
                     <i class="fas fa-plus"></i> Upload Timetable
                 </button>
@@ -6316,6 +6348,12 @@
                             <small class="form-text text-muted">Enter percentage (0-100) or fixed amount in KES</small>
                             <span class="error-message" id="error-student-sponsorship-discount-value"></span>
                         </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Password</label>
+                        <input type="text" id="student-password" class="form-input" placeholder="Enter password">
+                        <span class="form-help">Current password will be displayed in plain text. Edit to change password.</span>
+                        <span class="error-message" id="error-student-password"></span>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -8287,6 +8325,7 @@
             document.getElementById('student-is-sponsored').disabled = false;
             document.getElementById('student-sponsorship-discount-type').disabled = false;
             document.getElementById('student-sponsorship-discount-value').disabled = false;
+            document.getElementById('student-password').disabled = false;
             
             // Hide sponsorship fields initially
             document.getElementById('sponsorship-fields').style.display = 'none';
@@ -8763,6 +8802,8 @@
             btnLoader.style.display = 'inline-block';
             submitBtn.disabled = true;
 
+            const password = document.getElementById('student-password').value.trim();
+            
             const formData = {
                 admission_number: admissionNumber,
                 full_name: fullName,
@@ -8776,7 +8817,8 @@
                 has_ream_paper: hasReamPaper,
                 is_sponsored: isSponsored,
                 sponsorship_discount_type: sponsorshipDiscountType || null,
-                sponsorship_discount_value: sponsorshipDiscountValue || null
+                sponsorship_discount_value: sponsorshipDiscountValue || null,
+                password: password || null
             };
 
             try {
@@ -17702,6 +17744,13 @@
                     }
                 }, 100);
             }
+
+            // Load MYTIME if navigating to mytime section
+            if (sectionId === 'mytime-section') {
+                setTimeout(() => {
+                    loadMytimeSection();
+                }, 100);
+            }
         }
 
         // Make showSection globally available
@@ -20306,6 +20355,185 @@
         
         // Make function globally available
         window.openTimetableModal = openTimetableModal;
+
+        // MYTIME Section Functions
+        async function loadMytimeSection() {
+            await loadMytimeLecturers();
+            await loadMytimeTimetable();
+        }
+
+        async function loadMytimeLecturers() {
+            const select = document.getElementById('mytime-lecturer-select');
+            if (!select) return;
+
+            try {
+                const response = await fetch(`/api/${window.COLLEGE_SLUG}/lecturers/?page_size=100`);
+                const data = await response.json();
+                
+                select.innerHTML = '';
+                
+                // Get current user
+                const currentUserId = {{ user.id|default:0 }};
+                let currentUserFound = false;
+                
+                if (data.results && data.results.length > 0) {
+                    data.results.forEach(lecturer => {
+                        const option = document.createElement('option');
+                        option.value = lecturer.id;
+                        option.textContent = lecturer.full_name || lecturer.username || `Lecturer ${lecturer.id}`;
+                        if (lecturer.id === currentUserId) {
+                            option.selected = true;
+                            currentUserFound = true;
+                        }
+                        select.appendChild(option);
+                    });
+                }
+                
+                // If current user not found, add them
+                if (!currentUserFound && currentUserId) {
+                    const option = document.createElement('option');
+                    option.value = currentUserId;
+                    option.textContent = '{{ user.get_full_name|default:user.username }}';
+                    option.selected = true;
+                    select.insertBefore(option, select.firstChild);
+                }
+                
+                // Add change listener
+                select.addEventListener('change', loadMytimeTimetable);
+            } catch (error) {
+                console.error('Error loading lecturers:', error);
+                select.innerHTML = '<option value="">Error loading lecturers</option>';
+            }
+        }
+
+        async function loadMytimeTimetable() {
+            const container = document.getElementById('mytime-timetable-container');
+            const lecturerSelect = document.getElementById('mytime-lecturer-select');
+            if (!container || !lecturerSelect) return;
+
+            const lecturerId = lecturerSelect.value;
+            if (!lecturerId) {
+                container.innerHTML = '<div class="empty-state"><p>Please select a lecturer</p></div>';
+                return;
+            }
+
+            container.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading timetable...</div>';
+
+            try {
+                // Get current academic year and semester from college settings
+                let academicYear = '{{ college.current_academic_year|default:"" }}';
+                let semester = {{ college.current_semester|default:1 }};
+                
+                try {
+                    const settingsResponse = await fetch(`/api/${window.COLLEGE_SLUG}/college/settings/`);
+                    if (settingsResponse.ok) {
+                        const settingsData = await settingsResponse.json();
+                        academicYear = settingsData.current_academic_year || academicYear;
+                        semester = settingsData.current_semester || semester;
+                    }
+                } catch (e) {
+                    console.warn('Could not fetch settings, using defaults');
+                }
+                
+                // Get published timetable from TimeApp
+                const response = await fetch(`/time/api/timetable/?academic_year=${encodeURIComponent(academicYear)}&semester=${semester}`);
+                
+                if (!response.ok) {
+                    container.innerHTML = '<div class="empty-state"><p>No timetable available for the selected academic period.</p></div>';
+                    return;
+                }
+                
+                const data = await response.json();
+                
+                // Handle empty or missing timetable data
+                if (!data.success) {
+                    container.innerHTML = '<div class="empty-state"><p>No timetable available</p></div>';
+                    return;
+                }
+
+                // Filter entries for selected lecturer
+                const timetableData = data.timetable || data.timetable_data || {};
+                const days = data.days || [];
+                const timeSlots = data.time_slots || [];
+                const lecturerIdInt = parseInt(lecturerId);
+
+                // Check if we have any data at all
+                if (!days.length || !timeSlots.length) {
+                    container.innerHTML = '<div class="empty-state"><p>No timetable data available</p></div>';
+                    return;
+                }
+
+                // Track if we found any entries for this lecturer
+                let hasEntries = false;
+
+                // Build timetable grid: Days as columns, Time slots as rows
+                let html = '<div class="table-responsive" style="overflow-x: auto;"><table class="timetable-table" style="width: 100%; border-collapse: collapse; font-size: 13px; background: white;">';
+                html += '<thead><tr><th style="border: 1px solid #ddd; padding: 10px; background: var(--primary-color, #1e40af); color: white; font-weight: 600; min-width: 100px;">Time</th>';
+                
+                days.forEach(day => {
+                    const dayName = typeof day === 'string' ? day : day.name || day;
+                    html += `<th style="border: 1px solid #ddd; padding: 10px; background: var(--primary-color, #1e40af); color: white; font-weight: 600; min-width: 150px;">${dayName}</th>`;
+                });
+                html += '</tr></thead><tbody>';
+
+                timeSlots.forEach(slot => {
+                    const startTime = slot.start_time || slot.startTime || '';
+                    const endTime = slot.end_time || slot.endTime || '';
+                    html += `<tr><td style="border: 1px solid #ddd; padding: 8px; background: #f8f9fa; font-weight: 600; text-align: center;">${startTime} - ${endTime}</td>`;
+                    
+                    days.forEach(day => {
+                        const dayKey = typeof day === 'string' ? day : day.name || day;
+                        const dayData = timetableData[dayKey] || {};
+                        const entries = dayData[startTime] || [];
+                        
+                        // Filter entries for this lecturer
+                        const lecturerEntries = entries.filter(entry => {
+                            const entryLecturerId = entry.lecturer_id || entry.lecturer?.id || entry.lecturer_id;
+                            return entryLecturerId === lecturerIdInt;
+                        });
+
+                        if (lecturerEntries.length > 0) {
+                            hasEntries = true;
+                        }
+
+                        html += '<td style="border: 1px solid #ddd; padding: 4px; vertical-align: top; min-width: 150px; min-height: 60px;">';
+                        
+                        if (lecturerEntries.length > 0) {
+                            lecturerEntries.forEach(entry => {
+                                const unitCode = entry.unit_code || entry.unit?.code || '-';
+                                const unitName = entry.unit_name || entry.unit?.name || '-';
+                                const classroom = entry.classroom_name || entry.classroom?.name || 'TBA';
+                                const course = entry.course_code || entry.course?.code || '';
+                                
+                                html += `<div style="padding: 6px; background: #e3f2fd; border-left: 3px solid var(--primary-color, #1e40af); border-radius: 3px; margin-bottom: 4px; text-align: left; font-size: 12px;">`;
+                                html += `<strong style="color: var(--primary-color, #1e40af); display: block; margin-bottom: 2px; font-size: 13px;">${unitCode}</strong>`;
+                                html += `<div style="font-size: 11px; color: #333; margin-bottom: 2px;">${unitName}</div>`;
+                                if (course) {
+                                    html += `<div style="font-size: 10px; color: #666;">Course: ${course}</div>`;
+                                }
+                                html += `<div style="font-size: 10px; color: #666; margin-top: 2px;"><i class="fas fa-door-open"></i> ${classroom}</div>`;
+                                html += `</div>`;
+                            });
+                        }
+                        
+                        html += '</td>';
+                    });
+                    html += '</tr>';
+                });
+
+                html += '</tbody></table></div>';
+                
+                // If no entries found for this lecturer, show empty state
+                if (!hasEntries) {
+                    container.innerHTML = '<div class="empty-state" style="padding: 40px; text-align: center; color: #666;"><i class="fas fa-calendar-times" style="font-size: 48px; margin-bottom: 16px; opacity: 0.5;"></i><p style="font-size: 16px;">No timetable available for the selected lecturer</p></div>';
+                } else {
+                    container.innerHTML = html;
+                }
+            } catch (error) {
+                console.error('Error loading timetable:', error);
+                container.innerHTML = '<div class="empty-state" style="padding: 40px; text-align: center; color: #666;"><p>Error loading timetable. Please try again.</p></div>';
+            }
+        }
 
         // Verify LandingData is loaded after scripts
         (function() {

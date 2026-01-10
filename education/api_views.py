@@ -1705,6 +1705,31 @@ def api_students_list(request, college_slug):
         elif 'course' in data and data.get('course') is None:
             student.course_id = None
         
+        # Handle password update
+        if 'password' in data and data.get('password'):
+            password = data.get('password', '').strip()
+            if password:
+                # Get or create user account for student
+                from accounts.models import CustomUser
+                if hasattr(student, 'user') and student.user:
+                    user = student.user
+                else:
+                    # Create user account if doesn't exist
+                    username = student.admission_number.lower().replace(' ', '_')
+                    user = CustomUser.objects.create_user(
+                        username=username,
+                        email=student.email or '',
+                        password=password,
+                        role='student',
+                        college=college
+                    )
+                    student.user = user
+                    student.save()
+                
+                # Update password directly (plain text storage as per requirement)
+                user.password = password
+                user.save()
+        
         # Update ream paper and sponsorship fields
         if 'has_ream_paper' in data:
             student.has_ream_paper = data.get('has_ream_paper', False)
@@ -1783,6 +1808,15 @@ def api_student_detail(request, college_slug, pk):
         return JsonResponse({'error': 'Student not found'}, status=404)
     
     if request.method == 'GET':
+        # Get student's user account password if exists
+        password = ''
+        if hasattr(student, 'user') and student.user:
+            password = student.user.password or ''
+            # If password is hashed, we can't show it - return empty
+            # For plain text passwords, return as-is
+            if password.startswith('pbkdf2_') or password.startswith('bcrypt') or len(password) > 50:
+                password = ''  # Don't return hashed passwords
+        
         return JsonResponse({
             'id': student.id,
             'admission_number': student.admission_number,
@@ -1795,7 +1829,8 @@ def api_student_detail(request, college_slug, pk):
             'department_id': 1,
             'course_id': student.course.id if student.course else None,
             'status': student.status,
-            'graduation_date': student.graduation_date.strftime('%Y-%m-%d') if student.graduation_date else None
+            'graduation_date': student.graduation_date.strftime('%Y-%m-%d') if student.graduation_date else None,
+            'password': password
         })
     
     elif request.method == 'PUT':
@@ -1817,6 +1852,32 @@ def api_student_detail(request, college_slug, pk):
         student.year_of_study = data.get('year', student.year_of_study)
         if data.get('course'):
             student.course_id = data.get('course')
+        
+        # Handle password update
+        if 'password' in data and data.get('password'):
+            password = data.get('password', '').strip()
+            if password:
+                # Get or create user account for student
+                from accounts.models import CustomUser
+                if hasattr(student, 'user') and student.user:
+                    user = student.user
+                else:
+                    # Create user account if doesn't exist
+                    username = student.admission_number.lower().replace(' ', '_')
+                    user = CustomUser.objects.create_user(
+                        username=username,
+                        email=student.email or '',
+                        password=password,
+                        role='student',
+                        college=college
+                    )
+                    student.user = user
+                    student.save()
+                
+                # Update password directly (plain text storage as per requirement)
+                user.password = password
+                user.save()
+        
         student.save()
         return JsonResponse({
             'id': student.id,
