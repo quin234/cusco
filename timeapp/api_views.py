@@ -7,9 +7,65 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 from education.middleware import college_required
 from education.models import CollegeCourse, CollegeUnit, CollegeCourseUnit, Student, CustomUser, College, StudentSemesterSignIn
-from .models import TimeAppTimeConfig, TimeAppClassroom, TimeAppTimetable
+from .models import TimeAppTimeConfig, TimeAppClassroom, TimeAppTimetable, TimeAppUnitClassroom, TimeAppUnitConfig
 import json
 from collections import defaultdict
+
+
+def get_eligible_semesters_for_student(year, semester):
+    """
+    Get eligible semesters for a student based on new academic structure logic.
+    
+    Each academic year has 3 semesters.
+    For a student in Year Y, Semester S:
+    - Include Year Y, Semester S (current semester)
+    - Include immediate previous semester:
+      - If S > 1 → Year Y, Semester S-1
+      - If S = 1 → Year Y-1, Semester 3
+    
+    Returns: List of tuples (year, semester)
+    """
+    eligible = []
+    
+    # Always include current semester
+    eligible.append((year, semester))
+    
+    # Include immediate previous semester
+    if semester > 1:
+        # Previous semester in same year
+        eligible.append((year, semester - 1))
+    else:
+        # Semester 1 → Previous is Year Y-1, Semester 3
+        eligible.append((year - 1, 3))
+    
+    return eligible
+
+
+def resolve_units_for_student_new_logic(college, student, academic_year):
+    """
+    NEW LOGIC: Resolve units for a student using the new semester resolution rules.
+    Fetches units from Study Section exclusively.
+    
+    Returns: List of course_unit objects that are eligible for this student.
+    """
+    eligible_semesters = get_eligible_semesters_for_student(
+        student.year_of_study, 
+        student.current_semester
+    )
+    
+    # Fetch course units for all eligible semesters
+    course_units = CollegeCourseUnit.objects.filter(
+        college=college,
+        course=student.course
+    ).select_related('unit').distinct()
+    
+    # Filter to only include units from eligible semesters
+    eligible_units = []
+    for course_unit in course_units:
+        if (course_unit.year_of_study, course_unit.semester) in eligible_semesters:
+            eligible_units.append(course_unit)
+    
+    return eligible_units
 
 
 @login_required
@@ -354,26 +410,33 @@ def api_required_students(request):
                 'course_id': student.course.id
             })
             
-            # Resolve units for this student's Course + Year + Semester
-            course_units = CollegeCourseUnit.objects.filter(
-                college=college,
-                course=student.course,
-                year_of_study=student.year_of_study,
-                semester=student.current_semester
-            ).select_related('unit')
+            # NEW LOGIC: Resolve units using new semester resolution rules
+            # Fetch units from Study Section exclusively with new semester logic
+            eligible_course_units = resolve_units_for_student_new_logic(
+                college, student, current_academic_year
+            )
             
-            for course_unit in course_units:
+            # OLD LOGIC (COMMENTED - KEPT AS FALLBACK/REFERENCE):
+            # course_units = CollegeCourseUnit.objects.filter(
+            #     college=college,
+            #     course=student.course,
+            #     year_of_study=student.year_of_study,
+            #     semester=student.current_semester
+            # ).select_related('unit')
+            
+            for course_unit in eligible_course_units:
                 unit = course_unit.unit
-                key = (unit.id, student.year_of_study, student.current_semester)
+                # Use course_unit's year and semester for the key (not student's current)
+                key = (unit.id, course_unit.year_of_study, course_unit.semester)
                 
                 if key not in units_dict:
                     units_dict[key] = {
                         'unit_id': unit.id,
                         'unit_code': unit.code,
                         'unit_name': unit.name,
-                        'year_of_study': student.year_of_study,
-                        'semester': student.current_semester,
-                        'year_semester': f"Year {student.year_of_study} Sem {student.current_semester}",
+                        'year_of_study': course_unit.year_of_study,
+                        'semester': course_unit.semester,
+                        'year_semester': f"Year {course_unit.year_of_study} Sem {course_unit.semester}",
                         'student_ids': set(),
                         'courses': set()
                     }
@@ -745,25 +808,32 @@ def api_generate_timetable(request):
                 if not student.course:
                     continue
                 
-                # Resolve units for this student's Course + Year + Semester
-                course_units = CollegeCourseUnit.objects.filter(
-                    college=college,
-                    course=student.course,
-                    year_of_study=student.year_of_study,
-                    semester=student.current_semester
-                ).select_related('unit', 'unit__assigned_lecturer')
+                # NEW LOGIC: Resolve units using new semester resolution rules
+                # Fetch units from Study Section exclusively with new semester logic
+                eligible_course_units = resolve_units_for_student_new_logic(
+                    college, student, current_academic_year
+                )
                 
-                for course_unit in course_units:
+                # OLD LOGIC (COMMENTED - KEPT AS FALLBACK/REFERENCE):
+                # course_units = CollegeCourseUnit.objects.filter(
+                #     college=college,
+                #     course=student.course,
+                #     year_of_study=student.year_of_study,
+                #     semester=student.current_semester
+                # ).select_related('unit', 'unit__assigned_lecturer')
+                
+                for course_unit in eligible_course_units:
                     unit = course_unit.unit
-                    key = (unit.id, student.year_of_study, student.current_semester)
+                    # Use course_unit's year and semester for the key (not student's current)
+                    key = (unit.id, course_unit.year_of_study, course_unit.semester)
                     
                     if key not in units_dict:
                         units_dict[key] = {
                             'unit_id': unit.id,
                             'unit': unit,
                             'course_unit': course_unit,
-                            'year_of_study': student.year_of_study,
-                            'semester': student.current_semester,
+                            'year_of_study': course_unit.year_of_study,
+                            'semester': course_unit.semester,
                             'student_ids': set(),
                             'courses': set()
                         }
@@ -784,37 +854,89 @@ def api_generate_timetable(request):
                     'courses': list(unit_info['courses'])
                 })
         else:
-            # Use cached data - convert to unit objects
-            study_units = []
-            unit_ids_seen = set()
-            for unit_data in study_dataset.get('units', []):
-                unit_id = unit_data['unit_id']
-                if unit_id in unit_ids_seen:
-                    continue  # Deduplicate
-                unit_ids_seen.add(unit_id)
+            # NEW LOGIC: Even if cached, we need to re-apply new semester resolution logic
+            # Cache contains old logic, so we rebuild with new logic
+            # Get students and apply new semester resolution rules
+            students_signed_in = StudentSemesterSignIn.objects.filter(
+                academic_year=current_academic_year,
+                student__college=college,
+                student__status='active'
+            ).select_related('student', 'student__course').distinct()
+            
+            units_dict = {}
+            for sign_in in students_signed_in:
+                student = sign_in.student
+                if not student.course:
+                    continue
                 
-                try:
-                    unit = CollegeUnit.objects.get(id=unit_id, college=college)
-                    # Find a course_unit for this unit
-                    course_unit = CollegeCourseUnit.objects.filter(
-                        college=college,
-                        unit=unit,
-                        year_of_study=unit_data['year_of_study'],
-                        semester=unit_data['semester']
-                    ).first()
+                # NEW LOGIC: Resolve units using new semester resolution rules
+                eligible_course_units = resolve_units_for_student_new_logic(
+                    college, student, current_academic_year
+                )
+                
+                for course_unit in eligible_course_units:
+                    unit = course_unit.unit
+                    key = (unit.id, course_unit.year_of_study, course_unit.semester)
                     
-                    if course_unit:
-                        study_units.append({
-                            'unit_id': unit_id,
+                    if key not in units_dict:
+                        units_dict[key] = {
+                            'unit_id': unit.id,
                             'unit': unit,
                             'course_unit': course_unit,
-                            'year_of_study': unit_data['year_of_study'],
-                            'semester': unit_data['semester'],
-                            'student_count': unit_data['student_count'],
-                            'courses': [CollegeCourse.objects.get(code=code, college=college) for code in unit_data.get('courses', []) if code]
-                        })
-                except (CollegeUnit.DoesNotExist, CollegeCourseUnit.DoesNotExist, CollegeCourse.DoesNotExist):
-                    continue
+                            'year_of_study': course_unit.year_of_study,
+                            'semester': course_unit.semester,
+                            'student_ids': set(),
+                            'courses': set()
+                        }
+                    
+                    units_dict[key]['student_ids'].add(student.id)
+                    units_dict[key]['courses'].add(student.course)
+            
+            # Convert to list format
+            study_units = []
+            for key, unit_info in units_dict.items():
+                study_units.append({
+                    'unit_id': unit_info['unit_id'],
+                    'unit': unit_info['unit'],
+                    'course_unit': unit_info['course_unit'],
+                    'year_of_study': unit_info['year_of_study'],
+                    'semester': unit_info['semester'],
+                    'student_count': len(unit_info['student_ids']),
+                    'courses': list(unit_info['courses'])
+                })
+            
+            # OLD LOGIC (COMMENTED - KEPT AS FALLBACK/REFERENCE):
+            # # Use cached data - convert to unit objects
+            # study_units = []
+            # unit_ids_seen = set()
+            # for unit_data in study_dataset.get('units', []):
+            #     unit_id = unit_data['unit_id']
+            #     if unit_id in unit_ids_seen:
+            #         continue  # Deduplicate
+            #     unit_ids_seen.add(unit_id)
+            #     
+            #     try:
+            #         unit = CollegeUnit.objects.get(id=unit_id, college=college)
+            #         # Find a course_unit for this unit
+            #         course_unit = CollegeCourseUnit.objects.filter(
+            #             college=college,
+            #             unit=unit,
+            #             year_of_study=unit_data['year_of_study'],
+            #             semester=unit_data['semester']
+            #         ).first()
+            #         
+            #         if course_unit:
+            #             study_units.append({
+            #                 'unit_id': unit_id,
+            #                 'unit': unit,
+            #                 'course_unit': course_unit,
+            #                 'year_of_study': unit_data['year_of_study'],
+            #                 'semester': unit_data['semester'],
+            #                 'student_count': unit_data['student_count'],
+            #                 'courses': [CollegeCourse.objects.get(code=code, college=college) for code in unit_data.get('courses', []) if code]
+            #             })
+            #     except (CollegeUnit.DoesNotExist, CollegeCourseUnit.DoesNotExist, CollegeCourse.DoesNotExist):
+            #         continue
         
         if not study_units:
             return JsonResponse({
@@ -874,13 +996,17 @@ def api_generate_timetable(request):
             return True, None
         
         # CRITICAL: Process units from STUDY dataset (this is the ONLY source)
-        # All units from STUDY dataset must be processed - no other sources
+        # NEW LOGIC: Units are resolved using new semester resolution rules:
+        # - For student in Year Y, Semester S: includes Year Y Sem S + previous semester
+        # - Previous semester: If S > 1 → Year Y Sem S-1, else Year Y-1 Sem 3
+        # All units from STUDY dataset (with new logic) must be processed - no other sources
+        # OLD LOGIC COMMENTED: Previously only used current semester units
         valid_units = []
         excluded_units = []  # Track units excluded before generation
         unit_to_courses = defaultdict(list)  # Track which courses share each unit
         processed_unit_ids = set()  # Track units already processed (to handle units in multiple courses)
         
-        # Process each unit from STUDY dataset
+        # Process each unit from STUDY dataset (already filtered by new semester resolution logic)
         for study_unit_data in study_units:
             unit = study_unit_data['unit']
             course_unit = study_unit_data['course_unit']
@@ -916,6 +1042,13 @@ def api_generate_timetable(request):
             # Get primary course (first one in the list)
             primary_course = study_unit_data['courses'][0] if study_unit_data['courses'] else course_unit.course
             
+            # Get times_per_week from TimeAppUnitConfig (default to 1 if not set)
+            try:
+                unit_config = TimeAppUnitConfig.objects.get(college=college, unit=unit)
+                times_per_week = unit_config.times_per_week
+            except TimeAppUnitConfig.DoesNotExist:
+                times_per_week = 1
+            
             valid_units.append({
                 'unit_id': unit_id,
                 'unit_code': unit.code,
@@ -927,7 +1060,8 @@ def api_generate_timetable(request):
                 'course_name': primary_course.name,
                 'course_code': primary_course.code,
                 'semester': study_unit_data['semester'],
-                'student_count': study_unit_data['student_count']
+                'student_count': study_unit_data['student_count'],
+                'times_per_week': times_per_week  # Number of times this unit should appear in timetable
             })
             
             # Track all courses for this unit
@@ -988,14 +1122,22 @@ def api_generate_timetable(request):
         course_schedule = defaultdict(set)  # Track course time slots: {course_id: {(day, time)}}
         unit_assignments = {}  # Track where each unit is assigned: {unit_id: (day, time)}
         
-        # Collect all units (deduplicate by unit_id - each unit appears only once)
+        # Collect all units and expand based on times_per_week
+        # Each unit should appear times_per_week number of times in the timetable
         unique_units = {}
         for unit_data in valid_units:
             unit_id = unit_data['unit_id']
             if unit_id not in unique_units:
                 unique_units[unit_id] = unit_data
         
-        all_units = list(unique_units.values())
+        # Expand units based on times_per_week
+        all_units = []
+        for unit_data in unique_units.values():
+            times_per_week = unit_data.get('times_per_week', 1)
+            # Add the unit times_per_week number of times
+            for i in range(times_per_week):
+                all_units.append(unit_data.copy())
+        
         failed_units = []
         
         # Even distribution: round-robin across days
@@ -1024,9 +1166,8 @@ def api_generate_timetable(request):
             unit_id = unit_data['unit_id']
             teacher_id = unit_data['teacher_id']
             
-            # Skip if already assigned (shouldn't happen, but safety check)
-            if unit_id in assigned_units:
-                continue
+            # Note: We allow the same unit to be assigned multiple times
+            # based on times_per_week, so we don't skip if already assigned
             
             assigned = False
             attempts = 0
@@ -1113,8 +1254,9 @@ def api_generate_timetable(request):
                     'semester': unit_data['semester']
                 })
                 
-                # Mark as assigned and update all schedules
-                assigned_units.add(unit_id)
+                # Mark this assignment instance (allow multiple assignments of same unit)
+                # We still track unit_id to count how many times it's been assigned
+                assigned_units.add(unit_id)  # Track that this unit has been assigned at least once
                 teacher_schedule[teacher_id].add((day, time_key))
                 if classroom:
                     classroom_schedule[classroom_id].add((day, time_key))
@@ -1263,10 +1405,12 @@ def api_generate_timetable(request):
         cache_key = f'timetable:{college.id}:{current_academic_year}:{current_semester}'
         cache.delete(cache_key)
         
-        # Also invalidate related caches (courses, units, teachers for this year/semester)
+        # Also invalidate related caches (courses, units, teachers, timetable_units for this year/semester)
         cache.delete(f'courses:{college.id}:{current_academic_year}:{current_semester}')
         cache.delete(f'units:{college.id}:{current_academic_year}:{current_semester}')
         cache.delete(f'teachers:{college.id}:{current_academic_year}:{current_semester}')
+        cache.delete(f'timetable_units:{college.id}:{current_academic_year}')
+        cache.delete(f'required_students:{college.id}:{current_academic_year}')  # Invalidate study dataset cache
         
         # Count unique courses from unit_to_courses
         unique_courses = set()
@@ -1577,4 +1721,260 @@ def api_publish_timetable(request):
             'success': False,
             'error': str(e),
             'traceback': traceback.format_exc()
+        }, status=500)
+
+
+@login_required
+@college_required
+@require_http_methods(["GET"])
+def api_timetable_units(request):
+    """Get all unique timetable units from study section (no duplicates) for the college"""
+    from django.core.cache import cache
+    
+    try:
+        college = request.user.college
+        
+        # Get academic year from request (TimeApp dropdown selection)
+        academic_year_param = request.GET.get('academic_year', '').strip()
+        current_academic_year = academic_year_param or college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
+        
+        # Cache key scoped by college and academic_year
+        cache_key = f'timetable_units:{college.id}:{current_academic_year}'
+        
+        # Try to get from cache first
+        cached_data = cache.get(cache_key)
+        if cached_data is not None:
+            return JsonResponse(cached_data)
+        
+        # Get units from study section (same logic as api_required_students)
+        students_signed_in = StudentSemesterSignIn.objects.filter(
+            academic_year=current_academic_year,
+            student__college=college,
+            student__status='active'
+        ).select_related('student', 'student__course').distinct()
+        
+        # Track unique units by unit_id (no repetition)
+        units_dict = {}  # key: unit_id, value: unit data
+        
+        for sign_in in students_signed_in:
+            student = sign_in.student
+            if not student.course:
+                continue
+            
+            # NEW LOGIC: Resolve units using new semester resolution rules
+            # Fetch units from Study Section exclusively with new semester logic
+            eligible_course_units = resolve_units_for_student_new_logic(
+                college, student, current_academic_year
+            )
+            
+            # OLD LOGIC (COMMENTED - KEPT AS FALLBACK/REFERENCE):
+            # course_units = CollegeCourseUnit.objects.filter(
+            #     college=college,
+            #     course=student.course,
+            #     year_of_study=student.year_of_study,
+            #     semester=student.current_semester
+            # ).select_related('unit').distinct()
+            
+            for course_unit in eligible_course_units:
+                unit = course_unit.unit
+                unit_id = unit.id
+                
+                # Only add if not already seen (no repetition)
+                if unit_id not in units_dict:
+                    # Get times_per_week from TimeAppUnitConfig (default to 1 if not set)
+                    try:
+                        unit_config = TimeAppUnitConfig.objects.get(college=college, unit=unit)
+                        times_per_week = unit_config.times_per_week
+                    except TimeAppUnitConfig.DoesNotExist:
+                        times_per_week = 1
+                    
+                    units_dict[unit_id] = {
+                        'id': unit.id,
+                        'code': unit.code,
+                        'name': unit.name,
+                        'times_per_week': times_per_week
+                    }
+        
+        # Convert to list and sort by code
+        units_data = sorted(units_dict.values(), key=lambda x: x['code'])
+        
+        response_data = {
+            'success': True,
+            'units': units_data
+        }
+        
+        # Cache the response for 5 minutes (300 seconds)
+        cache.set(cache_key, response_data, 300)
+        
+        return JsonResponse(response_data)
+    
+    except Exception as e:
+        return JsonResponse({
+            'success': False,
+            'error': str(e)
+        }, status=500)
+
+
+@login_required
+@college_required
+@require_http_methods(["GET", "POST"])
+def api_unit_classrooms(request):
+    """Get or update unit-classroom assignments"""
+    try:
+        college = request.user.college
+        
+        if request.method == 'GET':
+            # Get unit_id from query params
+            unit_id = request.GET.get('unit_id')
+            
+            if not unit_id:
+                return JsonResponse({
+                    'success': False,
+                    'error': 'unit_id parameter is required'
+                }, status=400)
+            
+            # Get all classrooms for the college
+            classrooms = TimeAppClassroom.objects.filter(college=college).order_by('name')
+            
+            # Get existing assignments for this unit
+            existing_assignments = TimeAppUnitClassroom.objects.filter(
+                unit_id=unit_id,
+                classroom__college=college
+            ).values_list('classroom_id', flat=True)
+            
+            classrooms_data = [
+                {
+                    'id': classroom.id,
+                    'name': classroom.name,
+                    'short_name': classroom.short_name,
+                    'assigned': classroom.id in existing_assignments
+                }
+                for classroom in classrooms
+            ]
+            
+            return JsonResponse({
+                'success': True,
+                'classrooms': classrooms_data
+            })
+        
+        elif request.method == 'POST':
+            # Update unit-classroom assignment
+            data = json.loads(request.body)
+            unit_id = data.get('unit_id')
+            classroom_id = data.get('classroom_id')
+            assigned = data.get('assigned', True)
+            
+            if not unit_id or not classroom_id:
+                return JsonResponse({
+                    'success': False,
+                    'error': 'unit_id and classroom_id are required'
+                }, status=400)
+            
+            # Verify unit and classroom belong to the college
+            try:
+                unit = CollegeUnit.objects.get(id=unit_id, college=college)
+                classroom = TimeAppClassroom.objects.get(id=classroom_id, college=college)
+            except (CollegeUnit.DoesNotExist, TimeAppClassroom.DoesNotExist):
+                return JsonResponse({
+                    'success': False,
+                    'error': 'Unit or classroom not found'
+                }, status=404)
+            
+            if assigned:
+                # Create assignment if it doesn't exist
+                TimeAppUnitClassroom.objects.get_or_create(
+                    unit=unit,
+                    classroom=classroom
+                )
+            else:
+                # Remove assignment if it exists
+                TimeAppUnitClassroom.objects.filter(
+                    unit=unit,
+                    classroom=classroom
+                ).delete()
+            
+            return JsonResponse({
+                'success': True,
+                'message': 'Assignment updated successfully'
+            })
+    
+    except Exception as e:
+        return JsonResponse({
+            'success': False,
+            'error': str(e)
+        }, status=500)
+
+
+@login_required
+@college_required
+@require_http_methods(["POST"])
+def api_unit_times_per_week(request):
+    """Update times_per_week for a unit"""
+    try:
+        college = request.user.college
+        data = json.loads(request.body)
+        unit_id = data.get('unit_id')
+        times_per_week = data.get('times_per_week')
+        
+        if not unit_id:
+            return JsonResponse({
+                'success': False,
+                'error': 'unit_id is required'
+            }, status=400)
+        
+        if times_per_week is None:
+            return JsonResponse({
+                'success': False,
+                'error': 'times_per_week is required'
+            }, status=400)
+        
+        try:
+            times_per_week = int(times_per_week)
+            if times_per_week < 1 or times_per_week > 20:
+                return JsonResponse({
+                    'success': False,
+                    'error': 'times_per_week must be between 1 and 20'
+                }, status=400)
+        except (ValueError, TypeError):
+            return JsonResponse({
+                'success': False,
+                'error': 'times_per_week must be a valid integer'
+            }, status=400)
+        
+        # Verify unit belongs to the college
+        try:
+            unit = CollegeUnit.objects.get(id=unit_id, college=college)
+        except CollegeUnit.DoesNotExist:
+            return JsonResponse({
+                'success': False,
+                'error': 'Unit not found'
+            }, status=404)
+        
+        # Get or create unit config
+        unit_config, created = TimeAppUnitConfig.objects.get_or_create(
+            college=college,
+            unit=unit,
+            defaults={'times_per_week': times_per_week}
+        )
+        
+        if not created:
+            unit_config.times_per_week = times_per_week
+            unit_config.save()
+        
+        # Invalidate cache
+        from django.core.cache import cache
+        academic_year_param = request.GET.get('academic_year', '').strip()
+        current_academic_year = academic_year_param or college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
+        cache.delete(f'timetable_units:{college.id}:{current_academic_year}')
+        
+        return JsonResponse({
+            'success': True,
+            'message': 'Times per week updated successfully',
+            'times_per_week': unit_config.times_per_week
+        })
+    
+    except Exception as e:
+        return JsonResponse({
+            'success': False,
+            'error': str(e)
         }, status=500)

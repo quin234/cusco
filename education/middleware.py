@@ -4,6 +4,33 @@ from django.utils.decorators import method_decorator
 from django.core.exceptions import PermissionDenied
 
 
+class DomainRoutingMiddleware:
+    """Middleware to identify and store the current domain for routing purposes"""
+    
+    def __init__(self, get_response):
+        self.get_response = get_response
+    
+    def __call__(self, request):
+        # Extract domain from Host header
+        host = request.get_host()
+        
+        # Normalize domain (remove port if present, handle www)
+        if ':' in host:
+            host = host.split(':')[0]
+        
+        # Store domain information in request
+        request.domain = host.lower()
+        
+        # Determine if this is the cusco domain
+        if host.lower() in ['cusco.co.ke', 'www.cusco.co.ke']:
+            request.is_cusco_domain = True
+        else:
+            request.is_cusco_domain = False
+        
+        response = self.get_response(request)
+        return response
+
+
 class CollegeAccessMiddleware:
     """Middleware to enforce college-level data isolation"""
     

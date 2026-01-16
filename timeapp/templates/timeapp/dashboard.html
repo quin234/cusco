@@ -992,12 +992,25 @@
             border: 1px solid var(--border-color);
             border-radius: 8px;
             box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
-            max-width: 600px;
-            max-height: 80vh;
-            width: 90%;
+            max-width: 1000px;
+            max-height: 85vh;
+            width: 95%;
             display: flex;
             flex-direction: column;
             overflow: hidden;
+        }
+
+        .settings-tab-btn {
+            transition: all 0.2s;
+        }
+
+        .settings-tab-btn:hover {
+            background: var(--bg-card-hover) !important;
+            transform: translateY(-2px);
+        }
+
+        .settings-tab-btn.active {
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
         }
 
         .dialog-header {
@@ -1032,9 +1045,11 @@
         }
 
         .dialog-body {
-            padding: 20px;
-            overflow-y: auto;
+            padding: 0;
+            overflow: hidden;
             flex: 1;
+            display: flex;
+            flex-direction: column;
         }
 
         .dialog-item {
@@ -1535,6 +1550,9 @@
             teachers: '{{ api_teachers_url }}',
             times: '{{ api_times_url }}',
             classrooms: '{{ api_classrooms_url }}',
+            timetableUnits: '{{ api_timetable_units_url }}',
+            unitClassrooms: '{{ api_unit_classrooms_url }}',
+            unitTimesPerWeek: '{{ api_unit_times_per_week_url }}',
             generate: '{{ api_generate_url }}',
             getTimetable: '{{ api_get_timetable_url }}',
             publish: '{{ api_publish_url }}',
@@ -2581,25 +2599,138 @@
             }
         });
 
+        // Settings state
+        let settingsActiveTab = 'periodSource'; // 'periodSource' or 'timetableUnits'
+
         // Settings Dialog
-        function showSettingsDialog() {
+        async function showSettingsDialog() {
+            // Get current academic year for fetching study units
+            const yearSelect = document.getElementById('academicYearSelect');
+            const selectedYear = yearSelect ? yearSelect.value : '';
+
+            // Load timetable units from study section
+            let timetableUnitsList = [];
+            try {
+                const url = selectedYear ? `${API_URLS.timetableUnits}?academic_year=${encodeURIComponent(selectedYear)}` : API_URLS.timetableUnits;
+                const response = await fetch(url);
+                const data = await response.json();
+                if (data.success) {
+                    timetableUnitsList = data.units || [];
+                }
+            } catch (error) {
+                console.error('Failed to load timetable units:', error);
+            }
+
             const content = `
-                <div class="settings-form-group">
-                    <label class="settings-form-label">Period Source</label>
-                    <div class="settings-radio-group">
-                        <div class="settings-radio-item ${settingsState.periodSource === 'course' ? 'selected' : ''}" data-value="course">
-                            <input type="radio" name="periodSource" value="course" id="periodCourse" ${settingsState.periodSource === 'course' ? 'checked' : ''}>
-                            <label for="periodCourse">Period in Course</label>
+                <div style="display: flex; flex-direction: column; height: 100%;">
+                    <!-- Top Bar with Tabs -->
+                    <div style="display: flex; gap: 8px; padding: 12px; border-bottom: 1px solid var(--border-color); background: var(--bg-card); border-radius: 6px 6px 0 0;">
+                        <button id="settingsTabPeriodSource" 
+                                class="settings-tab-btn ${settingsActiveTab === 'periodSource' ? 'active' : ''}"
+                                onclick="switchSettingsTab('periodSource')"
+                                onmouseenter="showSettingsTabContent('periodSource')"
+                                style="padding: 10px 20px; background: ${settingsActiveTab === 'periodSource' ? 'var(--primary-color)' : 'transparent'}; 
+                                       color: ${settingsActiveTab === 'periodSource' ? 'white' : 'var(--text-primary)'}; 
+                                       border: 1px solid var(--border-color); 
+                                       border-radius: 6px; 
+                                       cursor: pointer; 
+                                       font-weight: 600; 
+                                       transition: all 0.2s;
+                                       flex: 1;">
+                            Period Source
+                        </button>
+                        <button id="settingsTabTimetableUnits" 
+                                class="settings-tab-btn ${settingsActiveTab === 'timetableUnits' ? 'active' : ''}"
+                                onclick="switchSettingsTab('timetableUnits')"
+                                onmouseenter="showSettingsTabContent('timetableUnits')"
+                                style="padding: 10px 20px; background: ${settingsActiveTab === 'timetableUnits' ? 'var(--primary-color)' : 'transparent'}; 
+                                       color: ${settingsActiveTab === 'timetableUnits' ? 'white' : 'var(--text-primary)'}; 
+                                       border: 1px solid var(--border-color); 
+                                       border-radius: 6px; 
+                                       cursor: pointer; 
+                                       font-weight: 600; 
+                                       transition: all 0.2s;
+                                       flex: 1;">
+                            Timetable Units
+                        </button>
+                    </div>
+
+                    <!-- Content Area -->
+                    <div style="flex: 1; overflow-y: auto; padding: 20px;">
+                        <!-- Period Source Content -->
+                        <div id="settingsContentPeriodSource" style="display: ${settingsActiveTab === 'periodSource' ? 'block' : 'none'};">
+                            <div class="settings-form-group">
+                                <label class="settings-form-label" style="font-size: 16px; margin-bottom: 16px;">Period Source</label>
+                                <div class="settings-radio-group">
+                                    <div class="settings-radio-item ${settingsState.periodSource === 'course' ? 'selected' : ''}" data-value="course">
+                                        <input type="radio" name="periodSource" value="course" id="periodCourse" ${settingsState.periodSource === 'course' ? 'checked' : ''}>
+                                        <label for="periodCourse">Period in Course</label>
+                                    </div>
+                                    <div class="settings-radio-item ${settingsState.periodSource === 'unit' ? 'selected' : ''}" data-value="unit">
+                                        <input type="radio" name="periodSource" value="unit" id="periodUnit" ${settingsState.periodSource === 'unit' ? 'checked' : ''}>
+                                        <label for="periodUnit">Period in Units</label>
+                                    </div>
+                                </div>
+                                <div class="settings-help-text" style="margin-top: 16px; padding: 12px; background: var(--bg-primary); border-radius: 6px;">
+                                    <strong>Period in Course:</strong> Use the year and semester from course unit assignments.<br>
+                                    <strong>Period in Units:</strong> Use the year and semester directly from the units themselves.
+                                </div>
+                            </div>
                         </div>
-                        <div class="settings-radio-item ${settingsState.periodSource === 'unit' ? 'selected' : ''}" data-value="unit">
-                            <input type="radio" name="periodSource" value="unit" id="periodUnit" ${settingsState.periodSource === 'unit' ? 'checked' : ''}>
-                            <label for="periodUnit">Period in Units</label>
+
+                        <!-- Timetable Units Content -->
+                        <div id="settingsContentTimetableUnits" style="display: ${settingsActiveTab === 'timetableUnits' ? 'block' : 'none'};">
+                            <div class="settings-form-group">
+                                <label class="settings-form-label" style="font-size: 16px; margin-bottom: 16px;">
+                                    Timetable Units (${timetableUnitsList.length} units from Study Section)
+                                </label>
+                                <div id="timetableUnitsContainer" style="max-height: 500px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 6px; padding: 12px; background: var(--bg-primary); display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px;">
+                                    ${timetableUnitsList.length > 0 ? timetableUnitsList.map(unit => `
+                                        <div class="unit-card-compact" 
+                                             data-unit-id="${unit.id}" 
+                                             style="padding: 10px; background: var(--bg-card); border-radius: 6px; transition: all 0.2s; position: relative; border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 8px;"
+                                             onmouseenter="this.style.borderColor='var(--primary-color)'; this.style.boxShadow='0 2px 8px rgba(30, 64, 175, 0.15)'"
+                                             onmouseleave="this.style.borderColor='var(--border-color)'; this.style.boxShadow='none'">
+                                            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                                                <div style="flex: 1; min-width: 0;">
+                                                    <div style="font-weight: 600; color: var(--text-primary); font-size: 13px; line-height: 1.3; margin-bottom: 3px;">${unit.code}</div>
+                                                    <div style="font-size: 11px; color: var(--text-secondary); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${unit.name}</div>
+                                                </div>
+                                                <button onclick="showUnitClassrooms(${unit.id}, event.target.closest('.unit-card-compact'))" 
+                                                        style="padding: 4px 8px; background: var(--primary-color); color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 10px; font-weight: 500; white-space: nowrap; transition: all 0.2s;"
+                                                        onmouseenter="this.style.background='var(--primary-light)'; this.style.transform='scale(1.05)'"
+                                                        onmouseleave="this.style.background='var(--primary-color)'; this.style.transform='scale(1)'"
+                                                        title="Assign Classrooms">
+                                                    <i class="fas fa-door-open" style="margin-right: 3px;"></i>Rooms
+                                                </button>
+                                            </div>
+                                            <div style="display: flex; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border-color);">
+                                                <label style="font-size: 11px; color: var(--text-secondary); font-weight: 500; white-space: nowrap;">Times/Week:</label>
+                                                <input type="number" 
+                                                       id="timesPerWeek_${unit.id}"
+                                                       value="${unit.times_per_week || 1}"
+                                                       min="1" 
+                                                       max="20"
+                                                       onchange="updateUnitTimesPerWeek(${unit.id}, this.value)"
+                                                       style="width: 50px; padding: 4px 6px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-primary); font-size: 12px; font-weight: 600; text-align: center; transition: all 0.2s;"
+                                                       onfocus="this.style.borderColor='var(--primary-color)'; this.style.background='var(--bg-card)'"
+                                                       onblur="this.style.borderColor='var(--border-color)'; this.style.background='var(--bg-primary)'">
+                                            </div>
+                                        </div>
+                                    `).join('') : '<div style="padding: 40px; text-align: center; color: var(--text-muted); font-size: 14px; grid-column: 1 / -1;">No units found in Study Section. Ensure students have signed in for the selected academic year.</div>'}
+                                </div>
+                            </div>
                         </div>
                     </div>
-                    <div class="settings-help-text">
-                        <strong>Period in Course:</strong> Use the year and semester from course unit assignments.<br>
-                        <strong>Period in Units:</strong> Use the year and semester directly from the units themselves.
-                    </div>
+                </div>
+                
+                <!-- Hover popup for classrooms -->
+                <div id="classroomsPopup" 
+                     style="display: none; position: fixed; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 6px; padding: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); z-index: 10001; min-width: 280px; max-width: 380px; max-height: 450px; overflow-y: auto;"
+                     onmouseenter="clearClassroomsPopupTimeout()"
+                     onmouseleave="hideUnitClassrooms()">
+                    <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 16px; font-size: 15px; border-bottom: 1px solid var(--border-color); padding-bottom: 8px;">Select Classrooms</div>
+                    <div id="classroomsCheckboxesContainer"></div>
                 </div>
             `;
             showDialog('Settings', content);
@@ -2634,6 +2765,192 @@
                     });
                 });
             }, 100);
+        }
+
+        function switchSettingsTab(tabName) {
+            settingsActiveTab = tabName;
+            showSettingsDialog();
+        }
+
+        function showSettingsTabContent(tabName) {
+            // This can be used for hover preview if needed
+            // For now, we'll use click to switch tabs
+        }
+
+        // Unit times per week update function
+        async function updateUnitTimesPerWeek(unitId, timesPerWeek) {
+            const input = document.getElementById(`timesPerWeek_${unitId}`);
+            if (!input) return;
+            
+            const originalValue = input.value;
+            
+            // Validate
+            const value = parseInt(timesPerWeek);
+            if (isNaN(value) || value < 1 || value > 20) {
+                input.value = originalValue;
+                showToast('error', 'Times per week must be between 1 and 20');
+                return;
+            }
+            
+            // Show loading state
+            input.style.opacity = '0.6';
+            input.disabled = true;
+            
+            try {
+                const response = await fetch(API_URLS.unitTimesPerWeek, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({
+                        unit_id: unitId,
+                        times_per_week: value
+                    })
+                });
+                
+                const data = await response.json();
+                if (data.success) {
+                    // Success - value already updated in input
+                    showToast('success', `Updated to ${value} times per week`);
+                } else {
+                    input.value = originalValue;
+                    showToast('error', data.error || 'Failed to update times per week');
+                }
+            } catch (error) {
+                input.value = originalValue;
+                showToast('error', `Error: ${error.message}`);
+            } finally {
+                input.style.opacity = '1';
+                input.disabled = false;
+            }
+        }
+
+        // Unit-Classroom hover functionality
+        let currentHoveredUnitId = null;
+        let classroomsPopupTimeout = null;
+
+        async function showUnitClassrooms(unitId, unitElement) {
+            // Clear any existing timeout
+            clearClassroomsPopupTimeout();
+
+            currentHoveredUnitId = unitId;
+            const popup = document.getElementById('classroomsPopup');
+            const container = document.getElementById('classroomsCheckboxesContainer');
+
+            if (!popup || !container) return;
+
+            // Show loading state
+            container.innerHTML = '<div style="padding: 12px; text-align: center; color: var(--text-muted);">Loading...</div>';
+            popup.style.display = 'block';
+
+            // Position popup relative to unit element
+            const rect = unitElement.getBoundingClientRect();
+            const viewportWidth = window.innerWidth;
+            const viewportHeight = window.innerHeight;
+            
+            // Calculate position - try to place to the right, but adjust if needed
+            let left = rect.right + 10;
+            let top = rect.top;
+            
+            // Adjust if popup would go off screen
+            if (left + 350 > viewportWidth) {
+                left = rect.left - 360; // Place to the left instead
+            }
+            if (top + 400 > viewportHeight) {
+                top = viewportHeight - 420; // Adjust upward
+            }
+            if (top < 10) {
+                top = 10; // Minimum top margin
+            }
+            
+            popup.style.position = 'fixed';
+            popup.style.left = `${left}px`;
+            popup.style.top = `${top}px`;
+
+            // Fetch classrooms for this unit
+            try {
+                const response = await fetch(`${API_URLS.unitClassrooms}?unit_id=${unitId}`);
+                const data = await response.json();
+                
+                if (data.success && data.classrooms) {
+                    if (data.classrooms.length === 0) {
+                        container.innerHTML = '<div style="padding: 12px; text-align: center; color: var(--text-muted);">No classrooms available</div>';
+                    } else {
+                        container.innerHTML = data.classrooms.map(classroom => `
+                            <label style="display: flex; align-items: center; gap: 8px; padding: 8px; cursor: pointer; border-radius: 4px; transition: background 0.2s;"
+                                   onmouseover="this.style.background='var(--bg-card-hover)'"
+                                   onmouseout="this.style.background='transparent'">
+                                <input type="checkbox" 
+                                       ${classroom.assigned ? 'checked' : ''}
+                                       onchange="updateUnitClassroom(${unitId}, ${classroom.id}, this.checked)"
+                                       style="cursor: pointer;">
+                                <span style="color: var(--text-primary); font-size: 0.9em; flex: 1;">
+                                    ${classroom.name} <span style="color: var(--text-muted);">(${classroom.short_name})</span>
+                                </span>
+                            </label>
+                        `).join('');
+                    }
+                } else {
+                    container.innerHTML = '<div style="padding: 12px; text-align: center; color: var(--text-muted);">Failed to load classrooms</div>';
+                }
+            } catch (error) {
+                console.error('Failed to load classrooms:', error);
+                container.innerHTML = '<div style="padding: 12px; text-align: center; color: var(--danger-color);">Error loading classrooms</div>';
+            }
+        }
+
+        function clearClassroomsPopupTimeout() {
+            if (classroomsPopupTimeout) {
+                clearTimeout(classroomsPopupTimeout);
+                classroomsPopupTimeout = null;
+            }
+        }
+
+        function hideUnitClassrooms() {
+            // Delay hiding to allow moving to popup
+            classroomsPopupTimeout = setTimeout(() => {
+                const popup = document.getElementById('classroomsPopup');
+                if (popup) {
+                    popup.style.display = 'none';
+                }
+                currentHoveredUnitId = null;
+            }, 200);
+        }
+
+        async function updateUnitClassroom(unitId, classroomId, assigned) {
+            try {
+                const response = await fetch(API_URLS.unitClassrooms, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({
+                        unit_id: unitId,
+                        classroom_id: classroomId,
+                        assigned: assigned
+                    })
+                });
+
+                const data = await response.json();
+                if (!data.success) {
+                    alert(`Error: ${data.error || 'Failed to update assignment'}`);
+                    // Revert checkbox state
+                    const checkbox = document.querySelector(`input[type="checkbox"][onchange*="${unitId}"][onchange*="${classroomId}"]`);
+                    if (checkbox) {
+                        checkbox.checked = !assigned;
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to update unit-classroom assignment:', error);
+                alert(`Error: ${error.message}`);
+                // Revert checkbox state
+                const checkbox = document.querySelector(`input[type="checkbox"][onchange*="${unitId}"][onchange*="${classroomId}"]`);
+                if (checkbox) {
+                    checkbox.checked = !assigned;
+                }
+            }
         }
 
         // Settings Button Handler
@@ -2997,49 +3314,171 @@
         }
 
         function showClassroomsDialog() {
-            let content = `
-                <div class="times-form">
-                    <div class="form-group">
-                        <label class="form-label">Classrooms</label>
-                        <div id="classroomsContainer">
-                            ${classroomsList.map((classroom, idx) => `
-                                <div class="time-slot-item">
-                                    <span>${classroom.name} (${classroom.short_name})</span>
-                                    <button class="remove-time-btn" onclick="removeClassroom(${idx})">Remove</button>
-                                </div>
-                            `).join('')}
+            const content = `
+                <div style="display: flex; flex-direction: column; gap: 24px; height: 100%;">
+                    <!-- Existing Classrooms List -->
+                    <div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                            <label class="form-label" style="margin: 0; font-size: 16px; font-weight: 600;">
+                                <i class="fas fa-door-open" style="margin-right: 8px; color: var(--primary-color);"></i>
+                                Classrooms (${classroomsList.length})
+                            </label>
                         </div>
-                        <div style="display: flex; gap: 8px; margin-top: 8px;">
-                            <input type="text" class="form-input" id="classroomName" placeholder="Classroom Name" style="flex: 1;">
-                            <input type="text" class="form-input" id="classroomShortName" placeholder="Short Name" style="flex: 1;">
-                            <button class="add-time-btn" onclick="addClassroom()">Add</button>
+                        <div id="classroomsContainer" style="max-height: 400px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; background: var(--bg-primary); display: flex; flex-direction: column; gap: 10px;">
+                            ${classroomsList.length > 0 ? classroomsList.map((classroom, idx) => `
+                                <div class="classroom-card" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 6px; transition: all 0.2s;"
+                                     onmouseenter="this.style.borderColor='var(--primary-color)'; this.style.boxShadow='0 2px 8px rgba(30, 64, 175, 0.2)'"
+                                     onmouseleave="this.style.borderColor='var(--border-color)'; this.style.boxShadow='none'">
+                                    <div style="flex: 1;">
+                                        <div style="font-weight: 600; color: var(--text-primary); font-size: 15px; margin-bottom: 4px;">
+                                            ${classroom.name}
+                                        </div>
+                                        <div style="font-size: 13px; color: var(--text-secondary);">
+                                            <i class="fas fa-tag" style="margin-right: 4px;"></i>
+                                            Short Name: <span style="color: var(--primary-color); font-weight: 500;">${classroom.short_name}</span>
+                                        </div>
+                                    </div>
+                                    <button onclick="removeClassroom(${idx})" 
+                                            style="padding: 8px 16px; background: var(--danger-color); color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 500; transition: all 0.2s; white-space: nowrap;"
+                                            onmouseenter="this.style.background='var(--danger-light)'; this.style.transform='scale(1.05)'"
+                                            onmouseleave="this.style.background='var(--danger-color)'; this.style.transform='scale(1)'">
+                                        <i class="fas fa-trash-alt" style="margin-right: 6px;"></i>
+                                        Remove
+                                    </button>
+                                </div>
+                            `).join('') : `
+                                <div style="padding: 40px; text-align: center; color: var(--text-muted);">
+                                    <i class="fas fa-door-open" style="font-size: 48px; margin-bottom: 12px; opacity: 0.3;"></i>
+                                    <div style="font-size: 14px;">No classrooms defined yet</div>
+                                    <div style="font-size: 12px; margin-top: 4px; color: var(--text-secondary);">Add your first classroom below</div>
+                                </div>
+                            `}
                         </div>
                     </div>
-                    <button class="save-times-btn" onclick="saveClassrooms()">Save All Classrooms</button>
+
+                    <!-- Add New Classroom Form -->
+                    <div style="padding: 20px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 8px;">
+                        <label class="form-label" style="margin-bottom: 16px; font-size: 15px; font-weight: 600;">
+                            <i class="fas fa-plus-circle" style="margin-right: 8px; color: var(--primary-color);"></i>
+                            Add New Classroom
+                        </label>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end;">
+                            <div>
+                                <label style="display: block; font-size: 13px; color: var(--text-secondary); margin-bottom: 6px; font-weight: 500;">
+                                    Classroom Name <span style="color: var(--danger-color);">*</span>
+                                </label>
+                                <input type="text" 
+                                       class="form-input" 
+                                       id="classroomName" 
+                                       placeholder="e.g., Room 101, Lab A" 
+                                       style="width: 100%;"
+                                       onkeypress="if(event.key === 'Enter') { document.getElementById('classroomShortName').focus(); }">
+                            </div>
+                            <div>
+                                <label style="display: block; font-size: 13px; color: var(--text-secondary); margin-bottom: 6px; font-weight: 500;">
+                                    Short Name <span style="color: var(--danger-color);">*</span>
+                                </label>
+                                <input type="text" 
+                                       class="form-input" 
+                                       id="classroomShortName" 
+                                       placeholder="e.g., R101, LAB-A" 
+                                       style="width: 100%;"
+                                       onkeypress="if(event.key === 'Enter') { addClassroom(); }">
+                            </div>
+                            <button onclick="addClassroom()" 
+                                    style="padding: 10px 24px; background: var(--primary-color); color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 600; transition: all 0.2s; white-space: nowrap; height: fit-content;"
+                                    onmouseenter="this.style.background='var(--primary-light)'; this.style.transform='translateY(-2px)'; this.style.boxShadow='0 4px 12px rgba(30, 64, 175, 0.3)'"
+                                    onmouseleave="this.style.background='var(--primary-color)'; this.style.transform='translateY(0)'; this.style.boxShadow='none'">
+                                <i class="fas fa-plus" style="margin-right: 6px;"></i>
+                                Add
+                            </button>
+                        </div>
+                        <div id="classroomError" style="display: none; margin-top: 12px; padding: 10px; background: rgba(239, 68, 68, 0.1); border: 1px solid var(--danger-color); border-radius: 6px; color: var(--danger-color); font-size: 13px;">
+                            <i class="fas fa-exclamation-circle" style="margin-right: 6px;"></i>
+                            <span id="classroomErrorText"></span>
+                        </div>
+                    </div>
+
+                    <!-- Action Buttons -->
+                    <div style="display: flex; justify-content: flex-end; gap: 12px; padding-top: 16px; border-top: 1px solid var(--border-color);">
+                        <button onclick="hideDialog()" 
+                                style="padding: 10px 24px; background: transparent; color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500; transition: all 0.2s;"
+                                onmouseenter="this.style.background='var(--bg-card-hover)'; this.style.borderColor='var(--text-secondary)'"
+                                onmouseleave="this.style.background='transparent'; this.style.borderColor='var(--border-color)'">
+                            Cancel
+                        </button>
+                        <button onclick="saveClassrooms()" 
+                                style="padding: 10px 24px; background: var(--primary-color); color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 600; transition: all 0.2s; min-width: 140px;"
+                                onmouseenter="this.style.background='var(--primary-light)'; this.style.transform='translateY(-2px)'; this.style.boxShadow='0 4px 12px rgba(30, 64, 175, 0.3)'"
+                                onmouseleave="this.style.background='var(--primary-color)'; this.style.transform='translateY(0)'; this.style.boxShadow='none'">
+                            <i class="fas fa-save" style="margin-right: 6px;"></i>
+                            Save All Classrooms
+                        </button>
+                    </div>
                 </div>
             `;
             showDialog('Classrooms Configuration', content);
         }
 
         function addClassroom() {
-            const name = document.getElementById('classroomName').value.trim();
-            const shortName = document.getElementById('classroomShortName').value.trim();
-            if (name && shortName) {
-                // Check for duplicates
-                if (classroomsList.some(c => c.name === name || c.short_name === shortName)) {
-                    alert('Classroom name or short name already exists');
-                    return;
-                }
-                classroomsList.push({
-                    name: name,
-                    short_name: shortName
-                });
-                document.getElementById('classroomName').value = '';
-                document.getElementById('classroomShortName').value = '';
-                showClassroomsDialog();
-            } else {
-                alert('Please enter both name and short name');
+            const nameInput = document.getElementById('classroomName');
+            const shortNameInput = document.getElementById('classroomShortName');
+            const errorDiv = document.getElementById('classroomError');
+            const errorText = document.getElementById('classroomErrorText');
+            
+            const name = nameInput ? nameInput.value.trim() : '';
+            const shortName = shortNameInput ? shortNameInput.value.trim() : '';
+            
+            // Hide previous errors
+            if (errorDiv) {
+                errorDiv.style.display = 'none';
             }
+            
+            // Validation
+            if (!name || !shortName) {
+                if (errorDiv && errorText) {
+                    errorText.textContent = 'Please enter both classroom name and short name';
+                    errorDiv.style.display = 'block';
+                } else {
+                    alert('Please enter both name and short name');
+                }
+                return;
+            }
+            
+            // Check for duplicates
+            const duplicate = classroomsList.some(c => 
+                c.name.toLowerCase() === name.toLowerCase() || 
+                c.short_name.toLowerCase() === shortName.toLowerCase()
+            );
+            
+            if (duplicate) {
+                if (errorDiv && errorText) {
+                    errorText.textContent = 'Classroom name or short name already exists';
+                    errorDiv.style.display = 'block';
+                } else {
+                    alert('Classroom name or short name already exists');
+                }
+                return;
+            }
+            
+            // Add classroom
+            classroomsList.push({
+                name: name,
+                short_name: shortName
+            });
+            
+            // Clear inputs
+            if (nameInput) nameInput.value = '';
+            if (shortNameInput) shortNameInput.value = '';
+            
+            // Refresh dialog
+            showClassroomsDialog();
+            
+            // Focus on name input for next entry
+            setTimeout(() => {
+                const newNameInput = document.getElementById('classroomName');
+                if (newNameInput) newNameInput.focus();
+            }, 100);
         }
 
         function removeClassroom(index) {
@@ -3048,6 +3487,17 @@
         }
 
         async function saveClassrooms() {
+            const saveBtn = event?.target || document.querySelector('button[onclick="saveClassrooms()"]');
+            const originalText = saveBtn ? saveBtn.innerHTML : '';
+            
+            // Show loading state
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin" style="margin-right: 6px;"></i>Saving...';
+                saveBtn.style.opacity = '0.7';
+                saveBtn.style.cursor = 'not-allowed';
+            }
+            
             try {
                 const response = await fetch(API_URLS.classrooms, {
                     method: 'POST',
@@ -3060,16 +3510,67 @@
                     })
                 });
                 const data = await response.json();
+                
                 if (data.success) {
                     classroomsList = data.classrooms || classroomsList;
+                    
+                    // Show success message
+                    showToast('success', `Successfully saved ${classroomsList.length} classroom(s)`);
+                    
                     hideDialog();
                     updateTimetableGrid();
                 } else {
-                    alert(`Error: ${data.error || 'Failed to save classrooms'}`);
+                    showToast('error', data.error || 'Failed to save classrooms');
                 }
             } catch (error) {
-                alert(`Error: ${error.message}`);
+                showToast('error', `Error: ${error.message}`);
+            } finally {
+                // Restore button state
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.innerHTML = originalText;
+                    saveBtn.style.opacity = '1';
+                    saveBtn.style.cursor = 'pointer';
+                }
             }
+        }
+
+        // Toast notification function
+        function showToast(type, message) {
+            const toastContainer = document.getElementById('toastContainer') || createToastContainer();
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            
+            const icons = {
+                success: 'fa-check-circle',
+                error: 'fa-exclamation-circle',
+                warning: 'fa-exclamation-triangle',
+                info: 'fa-info-circle'
+            };
+            
+            toast.innerHTML = `
+                <i class="fas ${icons[type] || icons.info} toast-icon"></i>
+                <div class="toast-content">${message}</div>
+            `;
+            
+            toastContainer.appendChild(toast);
+            
+            // Trigger animation
+            setTimeout(() => toast.classList.add('show'), 10);
+            
+            // Remove after 3 seconds
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function createToastContainer() {
+            const container = document.createElement('div');
+            container.id = 'toastContainer';
+            container.className = 'toast-container';
+            document.body.appendChild(container);
+            return container;
         }
 
         function getCookie(name) {

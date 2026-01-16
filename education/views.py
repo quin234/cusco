@@ -68,8 +68,22 @@ def server_error_view(request):
     }, status=500)
 
 
+def cusco_landing(request):
+    """Placeholder landing page for cusco.co.ke domain"""
+    # TODO: Implement custom logic for cusco.co.ke default route
+    # This is a placeholder - replace with your custom view logic
+    return render(request, 'cusco_landing.html', {
+        'domain': getattr(request, 'domain', 'cusco.co.ke'),
+    })
+
+
 def college_registration_landing(request):
     """Render the college registration landing page"""
+    # Check if this is the cusco domain and route accordingly
+    if getattr(request, 'is_cusco_domain', False):
+        return cusco_landing(request)
+    
+    # Original logic for smartcampus.co.ke
     if request.user.is_authenticated:
         if request.user.is_super_admin():
             return redirect('superadmin:dashboard')

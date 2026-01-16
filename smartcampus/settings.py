@@ -29,7 +29,7 @@ SECRET_KEY = 'django-insecure-@s)2@@36c=)vzrges0+@5l2e)r**aljgekmc&3#+%vom7xvmbm
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ['smartcampus.co.ke', 'www.smartcampus.co.ke', 'localhost']
+ALLOWED_HOSTS = ['smartcampus.co.ke', 'www.smartcampus.co.ke', 'cusco.co.ke', 'www.cusco.co.ke', 'localhost']
 
 
 # Application definition
@@ -51,6 +51,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'education.middleware.DomainRoutingMiddleware',  # Domain-based routing (early in stack)
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',

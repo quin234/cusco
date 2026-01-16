@@ -6078,12 +6078,12 @@
                                         <th>Current Role</th>
                                         <th>Assigned Units</th>
                                         <th>Status</th>
-                                        <th>Actions</th>
+                                        <!-- <th>Actions</th> -->
                                     </tr>
                                 </thead>
                                 <tbody id="user-management-tbody">
                                     <tr>
-                                        <td colspan="7" class="loading-row">
+                                        <td colspan="6" class="loading-row">
                                             <i class="fas fa-spinner fa-spin"></i> Loading users...
                                         </td>
                                     </tr>
@@ -6096,8 +6096,8 @@
                         <div style="margin-top: 20px; padding: 16px; background: var(--bg-hover); border-radius: 8px;">
                             <p style="margin: 0; color: var(--text-light); font-size: 14px;">
                                 <i class="fas fa-info-circle"></i> 
-                                <strong>College Admins</strong> can edit all sections. 
-                                <strong>Lecturers</strong> have read-only access (except for results of their assigned units).
+                                <!-- <strong>College Admins</strong> can edit all sections.  -->
+                                <!-- <strong>Lecturers</strong> have read-only access (except for results of their assigned units). -->
                             </p>
                         </div>
                     </div>
@@ -6211,7 +6211,7 @@
                         
                         {% if not user.is_college_admin %}
                         <p style="color: var(--text-light); font-size: 14px; margin-top: 20px;">
-                            <i class="fas fa-info-circle"></i> Only college administrators can edit college settings.
+                            <!-- <i class="fas fa-info-circle"></i> Only college administrators can edit college settings. -->
                         </p>
                         {% endif %}
                     </div>

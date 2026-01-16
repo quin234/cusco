@@ -1,6 +1,6 @@
 from django.db import models
 from django.core.validators import MinValueValidator, MaxValueValidator
-from education.models import College
+from education.models import College, CollegeUnit
 
 
 class TimeAppTimeConfig(models.Model):
@@ -79,3 +79,48 @@ class TimeAppTimetable(models.Model):
     
     def __str__(self):
         return f"{self.college.name} - {self.academic_year} Sem {self.semester} ({self.get_status_display()})"
+
+
+class TimeAppUnitConfig(models.Model):
+    """Configuration for units in TimeApp - stores times per week for timetable generation"""
+    college = models.ForeignKey(College, on_delete=models.CASCADE, related_name='timeapp_unit_configs')
+    unit = models.ForeignKey(CollegeUnit, on_delete=models.CASCADE, related_name='timeapp_configs')
+    times_per_week = models.IntegerField(
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(20)],
+        help_text="Number of times this unit should appear in the timetable per week"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'timeapp_unit_configs'
+        unique_together = [['college', 'unit']]
+        indexes = [
+            models.Index(fields=['college', 'unit']),
+        ]
+        verbose_name = 'Time App Unit Configuration'
+        verbose_name_plural = 'Time App Unit Configurations'
+    
+    def __str__(self):
+        return f"{self.college.name} - {self.unit.code} ({self.times_per_week}x/week)"
+
+
+class TimeAppUnitClassroom(models.Model):
+    """Many-to-many relationship between units and classrooms"""
+    unit = models.ForeignKey(CollegeUnit, on_delete=models.CASCADE, related_name='timeapp_classroom_assignments')
+    classroom = models.ForeignKey(TimeAppClassroom, on_delete=models.CASCADE, related_name='timeapp_unit_assignments')
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        db_table = 'timeapp_unit_classrooms'
+        unique_together = [['unit', 'classroom']]
+        indexes = [
+            models.Index(fields=['unit']),
+            models.Index(fields=['classroom']),
+        ]
+        verbose_name = 'Time App Unit Classroom Assignment'
+        verbose_name_plural = 'Time App Unit Classroom Assignments'
+    
+    def __str__(self):
+        return f"{self.unit.code} - {self.classroom.name}"
