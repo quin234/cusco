@@ -4,7 +4,7 @@ Automatically generates timetable entries with conflict prevention
 """
 from datetime import datetime, timedelta
 from django.utils import timezone
-from django.db.models import Q, Count
+from django.db.models import Count
 from django.db import transaction
 from education.models import CollegeCourse, CollegeCourseUnit, CollegeUnit, CustomUser, Student
 from timetable.models import TimetableRun, TimetableEntry, TimetableDay, TimeSlot, Classroom
@@ -388,8 +388,6 @@ def get_units_to_schedule_by_course_semester(timetable_run):
             }
         }
     """
-    from education.models import Enrollment
-    
     course_semester_groups = {}
     
     if timetable_run.course:
@@ -397,17 +395,13 @@ def get_units_to_schedule_by_course_semester(timetable_run):
         course = timetable_run.course
         semester = timetable_run.semester
         
-        # Get active students for this course-semester
-        # Students are in this course-semester if:
-        # - They're in the course AND
-        # - Their current_semester matches OR they have enrollments for this semester
+        # Get active students for this course-semester using semester sign-ins only
         active_students = Student.objects.filter(
             college=timetable_run.college,
             course=course,
-            status='active'
-        ).filter(
-            Q(current_semester=semester) | 
-            Q(enrollments__semester=semester, enrollments__academic_year=timetable_run.academic_year)
+            status='active',
+            semester_signins__academic_year=timetable_run.academic_year,
+            semester_signins__semester=semester
         ).distinct()
         
         student_count = active_students.count()
@@ -454,15 +448,13 @@ def get_units_to_schedule_by_course_semester(timetable_run):
         ).distinct()
         
         for course in courses_with_students:
-            # For each course, check students in the timetable's semester
+            # For each course, check students in the timetable's semester using semester sign-ins only
             active_students = Student.objects.filter(
                 college=timetable_run.college,
                 course=course,
-                status='active'
-            ).filter(
-                Q(current_semester=timetable_run.semester) |
-                Q(enrollments__semester=timetable_run.semester, 
-                  enrollments__academic_year=timetable_run.academic_year)
+                status='active',
+                semester_signins__academic_year=timetable_run.academic_year,
+                semester_signins__semester=timetable_run.semester
             ).distinct()
             
             student_count = active_students.count()

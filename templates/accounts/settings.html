@@ -7,6 +7,114 @@
 
 {% load role_tags %}
 {% block content %}
+<style>
+    .integration-panel {
+        margin-top: 16px;
+    }
+
+    .integration-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+    }
+
+    .integration-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border-color);
+        border-radius: 12px;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+        padding: 16px;
+    }
+
+    .integration-card.full {
+        grid-column: 1 / -1;
+    }
+
+    .integration-card h5 {
+        margin: 0 0 10px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text-primary);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .integration-subtext {
+        font-size: 12px;
+        color: var(--text-secondary);
+        margin-bottom: 12px;
+    }
+
+    .form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px 16px;
+    }
+
+    .form-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .form-field.full-width {
+        grid-column: 1 / -1;
+    }
+
+    .form-field .form-label {
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .form-field small,
+    .integration-subtext small {
+        font-size: 12px;
+        color: var(--text-secondary);
+    }
+
+    .integration-toggle {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--border-color);
+        background: var(--bg-card-hover);
+    }
+
+    .integration-actions {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 18px;
+    }
+
+    .integration-actions .btn {
+        min-width: 180px;
+        font-weight: 600;
+        border-radius: 10px;
+        box-shadow: 0 10px 20px rgba(37, 99, 235, 0.12);
+    }
+
+    .nested-tabs,
+    .tabs {
+        border-radius: 12px;
+    }
+
+    .nested-tab-btn,
+    .tab-btn {
+        font-size: 13px;
+        font-weight: 600;
+        padding: 10px 14px;
+    }
+
+    @media (max-width: 960px) {
+        .integration-grid,
+        .form-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
 <div class="content-card">
     <div class="card-header">
         <h3 class="card-title"><i class="fas fa-cog"></i> Settings</h3>
@@ -157,7 +265,7 @@
                     </button>
                 </div>
 
-                <form method="post" action="{% url 'accounts:accounts_settings' %}?tab=daraja" class="form-section" style="margin-top: 20px;">
+                <form method="post" action="{% url 'accounts:accounts_settings' %}?tab=daraja" class="form-section integration-panel">
                     {% csrf_token %}
                     
                     {% if daraja_form.non_field_errors %}
@@ -168,245 +276,206 @@
                     
                     <!-- M-Pesa Configuration Tab -->
                     <div id="mpesa-config-tab" class="nested-tab-content active">
-                        <div class="info-box" style="margin-top: 0; padding: 15px; background: var(--bg-card-hover); border-radius: var(--border-radius); border-left: 4px solid var(--primary-blue);">
-                            <h5 style="margin-bottom: 10px; color: var(--text-primary);"><i class="fas fa-info-circle"></i> How to Get Daraja API Credentials</h5>
-                            <ol style="margin-top: 10px; padding-left: 20px; color: var(--text-secondary);">
-                                <li style="margin-bottom: 8px;"><strong>Register on Safaricom Developer Portal:</strong> Go to <a href="https://developer.safaricom.co.ke" target="_blank" style="color: var(--primary-blue);">https://developer.safaricom.co.ke</a></li>
-                                <li style="margin-bottom: 8px;"><strong>Create an App:</strong> Register your application to get Consumer Key and Consumer Secret</li>
-                                <li style="margin-bottom: 8px;"><strong>Get Passkey:</strong> Navigate to Lipa na M-Pesa Online section and copy your Passkey</li>
-                                <li style="margin-bottom: 8px;"><strong>Test Mode:</strong> Use Sandbox credentials for testing. Disable test mode for production.</li>
-                                <li style="margin-bottom: 8px;"><strong>Production:</strong> After testing, apply for production credentials from Safaricom</li>
-                            </ol>
-                            <p style="margin-top: 10px; color: var(--text-secondary);"><strong>Note:</strong> All credentials are encrypted and stored securely in the database.</p>
-                        </div>
-
-                        <!-- PayBill Number -->
-                        <div class="form-group full-width" style="margin-top: 20px;">
-                            <label class="form-label">
-                                <i class="fas fa-hashtag"></i> PayBill Number *
-                            </label>
-                            {{ daraja_form.paybill_number }}
-                            <small class="form-text text-muted">Your M-Pesa PayBill Number (e.g., 123456). Transaction type is automatically set to CustomerPayBillOnline for bank settlement.</small>
-                            {% if daraja_form.paybill_number.errors %}
-                                <div class="form-error">{{ daraja_form.paybill_number.errors }}</div>
-                            {% endif %}
-                        </div>
-
-                        <!-- API Credentials -->
-                        <h5 style="margin-top: 30px; margin-bottom: 15px;"><i class="fas fa-key"></i> Daraja API Credentials</h5>
-                        
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label class="form-label">
-                                    <i class="fas fa-key"></i> Consumer Key *
-                                </label>
-                                {{ daraja_form.consumer_key }}
-                                <small class="form-text text-muted">From Safaricom Developer Portal</small>
-                                {% if daraja_form.consumer_key.errors %}
-                                    <div class="form-error">{{ daraja_form.consumer_key.errors }}</div>
-                                {% endif %}
+                        <div class="integration-grid">
+                            <div class="integration-card full">
+                                <h5><i class="fas fa-info-circle"></i> Setup guidance</h5>
+                                <div class="integration-subtext">
+                                    <ol style="margin: 0; padding-left: 18px;">
+                                        <li><strong>Register on Safaricom Developer Portal:</strong> <a href="https://developer.safaricom.co.ke" target="_blank" style="color: var(--primary-blue);">developer.safaricom.co.ke</a></li>
+                                        <li><strong>Create an App:</strong> Get Consumer Key and Consumer Secret</li>
+                                        <li><strong>Get Passkey:</strong> Copy your Lipa na M-Pesa Online passkey</li>
+                                        <li><strong>Test Mode:</strong> Use Sandbox credentials for testing</li>
+                                        <li><strong>Production:</strong> Apply for production credentials after testing</li>
+                                    </ol>
+                                    <p style="margin: 10px 0 0;"><strong>Note:</strong> Credentials are stored securely.</p>
+                                </div>
                             </div>
 
-                            <div class="form-group">
-                                <label class="form-label">
-                                    <i class="fas fa-lock"></i> Consumer Secret *
-                                </label>
-                                {{ daraja_form.consumer_secret }}
-                                <small class="form-text text-muted">From Safaricom Developer Portal</small>
-                                {% if daraja_form.consumer_secret.errors %}
-                                    <div class="form-error">{{ daraja_form.consumer_secret.errors }}</div>
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label class="form-label">
-                                    <i class="fas fa-unlock-alt"></i> Passkey *
-                                </label>
-                                {{ daraja_form.passkey }}
-                                <small class="form-text text-muted">Lipa na M-Pesa Online Passkey</small>
-                                {% if daraja_form.passkey.errors %}
-                                    <div class="form-error">{{ daraja_form.passkey.errors }}</div>
-                                {% endif %}
+                            <div class="integration-card">
+                                <h5><i class="fas fa-hashtag"></i> PayBill setup</h5>
+                                <div class="form-field">
+                                    <label class="form-label">PayBill Number *</label>
+                                    {{ daraja_form.paybill_number }}
+                                    <small>Your M-Pesa PayBill Number (e.g., 123456). Transaction type is CustomerPayBillOnline.</small>
+                                    {% if daraja_form.paybill_number.errors %}
+                                        <div class="form-error">{{ daraja_form.paybill_number.errors }}</div>
+                                    {% endif %}
+                                </div>
                             </div>
 
-                            <div class="form-group">
-                                <label class="form-label">
-                                    <i class="fas fa-code"></i> Shortcode
-                                </label>
-                                {{ daraja_form.shortcode }}
-                                <small class="form-text text-muted">Business Shortcode (auto-filled from Paybill/Till)</small>
-                                {% if daraja_form.shortcode.errors %}
-                                    <div class="form-error">{{ daraja_form.shortcode.errors }}</div>
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <!-- Configuration -->
-                        <h5 style="margin-top: 30px; margin-bottom: 15px;"><i class="fas fa-cog"></i> Configuration</h5>
-                        
-                        <div class="form-group full-width">
-                            <label class="form-label">
-                                {{ daraja_form.is_active }}
-                                <label for="{{ daraja_form.is_active.id_for_label }}" style="margin-left: 8px; font-weight: normal; cursor: pointer;">
-                                    Enable M-Pesa Payments
-                                </label>
-                            </label>
-                            <small class="form-text text-muted">When enabled, students can pay fees using M-Pesa from their portal</small>
-                            {% if daraja_form.is_active.errors %}
-                                <div class="form-error">{{ daraja_form.is_active.errors }}</div>
-                            {% endif %}
-                        </div>
-
-                        <div class="form-group full-width">
-                            <label class="form-label">
-                                {{ daraja_form.is_test_mode }}
-                                <label for="{{ daraja_form.is_test_mode.id_for_label }}" style="margin-left: 8px; font-weight: normal; cursor: pointer;">
-                                    Use Test Mode (Sandbox)
-                                </label>
-                            </label>
-                            <small class="form-text text-muted">Enable for testing with Sandbox credentials. Disable for production.</small>
-                            {% if daraja_form.is_test_mode.errors %}
-                                <div class="form-error">{{ daraja_form.is_test_mode.errors }}</div>
-                            {% endif %}
-                        </div>
-
-                        <div class="form-group full-width">
-                            <label class="form-label">
-                                <i class="fas fa-link"></i> Callback URL
-                            </label>
-                            {{ daraja_form.callback_url }}
-                            <small class="form-text text-muted">Auto-generated if left blank. Used by Safaricom to send payment confirmations.</small>
-                            {% if daraja_form.callback_url.errors %}
-                                <div class="form-error">{{ daraja_form.callback_url.errors }}</div>
-                            {% endif %}
-                        </div>
-
-                        <!-- Additional Settings -->
-                        <h5 style="margin-top: 30px; margin-bottom: 15px;"><i class="fas fa-sliders-h"></i> Additional Settings</h5>
-                        
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label class="form-label">
-                                    <i class="fas fa-tag"></i> Account Reference Prefix
-                                </label>
-                                {{ daraja_form.account_reference }}
-                                <small class="form-text text-muted">Optional prefix for payment reference (e.g., "FEE" will show as "FEE-ADM123")</small>
-                                {% if daraja_form.account_reference.errors %}
-                                    <div class="form-error">{{ daraja_form.account_reference.errors }}</div>
-                                {% endif %}
+                            <div class="integration-card">
+                                <h5><i class="fas fa-key"></i> API credentials</h5>
+                                <div class="form-grid">
+                                    <div class="form-field">
+                                        <label class="form-label">Consumer Key *</label>
+                                        {{ daraja_form.consumer_key }}
+                                        <small>From Safaricom Developer Portal</small>
+                                        {% if daraja_form.consumer_key.errors %}
+                                            <div class="form-error">{{ daraja_form.consumer_key.errors }}</div>
+                                        {% endif %}
+                                    </div>
+                                    <div class="form-field">
+                                        <label class="form-label">Consumer Secret *</label>
+                                        {{ daraja_form.consumer_secret }}
+                                        <small>From Safaricom Developer Portal</small>
+                                        {% if daraja_form.consumer_secret.errors %}
+                                            <div class="form-error">{{ daraja_form.consumer_secret.errors }}</div>
+                                        {% endif %}
+                                    </div>
+                                    <div class="form-field">
+                                        <label class="form-label">Passkey *</label>
+                                        {{ daraja_form.passkey }}
+                                        <small>Lipa na M-Pesa Online Passkey</small>
+                                        {% if daraja_form.passkey.errors %}
+                                            <div class="form-error">{{ daraja_form.passkey.errors }}</div>
+                                        {% endif %}
+                                    </div>
+                                    <div class="form-field">
+                                        <label class="form-label">Shortcode</label>
+                                        {{ daraja_form.shortcode }}
+                                        <small>Auto-filled from Paybill/Till</small>
+                                        {% if daraja_form.shortcode.errors %}
+                                            <div class="form-error">{{ daraja_form.shortcode.errors }}</div>
+                                        {% endif %}
+                                    </div>
+                                </div>
                             </div>
 
-                            <div class="form-group">
-                                <label class="form-label">
-                                    <i class="fas fa-comment"></i> Transaction Description
-                                </label>
-                                {{ daraja_form.transaction_description }}
-                                <small class="form-text text-muted">Description shown in M-Pesa prompt (e.g., "Fee Payment")</small>
-                                {% if daraja_form.transaction_description.errors %}
-                                    <div class="form-error">{{ daraja_form.transaction_description.errors }}</div>
-                                {% endif %}
+                            <div class="integration-card">
+                                <h5><i class="fas fa-cog"></i> Activation</h5>
+                                <div class="form-field">
+                                    <div class="integration-toggle">
+                                        {{ daraja_form.is_active }}
+                                        <label for="{{ daraja_form.is_active.id_for_label }}" style="margin: 0; cursor: pointer;">
+                                            Enable M-Pesa Payments
+                                        </label>
+                                    </div>
+                                    <small>When enabled, students can pay fees using M-Pesa.</small>
+                                    {% if daraja_form.is_active.errors %}
+                                        <div class="form-error">{{ daraja_form.is_active.errors }}</div>
+                                    {% endif %}
+                                </div>
+                                <div class="form-field" style="margin-top: 12px;">
+                                    <div class="integration-toggle">
+                                        {{ daraja_form.is_test_mode }}
+                                        <label for="{{ daraja_form.is_test_mode.id_for_label }}" style="margin: 0; cursor: pointer;">
+                                            Use Test Mode (Sandbox)
+                                        </label>
+                                    </div>
+                                    <small>Enable for testing with Sandbox credentials. Disable for production.</small>
+                                    {% if daraja_form.is_test_mode.errors %}
+                                        <div class="form-error">{{ daraja_form.is_test_mode.errors }}</div>
+                                    {% endif %}
+                                </div>
+                                <div class="form-field" style="margin-top: 12px;">
+                                    <label class="form-label">Callback URL</label>
+                                    {{ daraja_form.callback_url }}
+                                    <small>Auto-generated if left blank.</small>
+                                    {% if daraja_form.callback_url.errors %}
+                                        <div class="form-error">{{ daraja_form.callback_url.errors }}</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            <div class="integration-card">
+                                <h5><i class="fas fa-sliders-h"></i> Additional settings</h5>
+                                <div class="form-grid">
+                                    <div class="form-field">
+                                        <label class="form-label">Account Reference Prefix</label>
+                                        {{ daraja_form.account_reference }}
+                                        <small>Optional prefix for payment reference (e.g., "FEE").</small>
+                                        {% if daraja_form.account_reference.errors %}
+                                            <div class="form-error">{{ daraja_form.account_reference.errors }}</div>
+                                        {% endif %}
+                                    </div>
+                                    <div class="form-field">
+                                        <label class="form-label">Transaction Description</label>
+                                        {{ daraja_form.transaction_description }}
+                                        <small>Description shown in the M-Pesa prompt.</small>
+                                        {% if daraja_form.transaction_description.errors %}
+                                            <div class="form-error">{{ daraja_form.transaction_description.errors }}</div>
+                                        {% endif %}
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
 
                     <!-- Bank Details Configuration Tab -->
                     <div id="bank-details-tab" class="nested-tab-content">
-                        <div class="info-box" style="margin-top: 0; padding: 15px; background: var(--bg-card-hover); border-radius: var(--border-radius); border-left: 4px solid var(--success);">
-                            <h5 style="margin-bottom: 10px; color: var(--text-primary);"><i class="fas fa-info-circle"></i> Bank Transfer Configuration</h5>
-                            <p style="color: var(--text-secondary);">Configure bank account details that will be displayed to students for direct bank transfers. This allows students to make payments via bank transfer and manually record them in the system.</p>
-                        </div>
-
-                        <div class="form-group full-width" style="margin-top: 20px;">
-                            <label class="form-label">
-                                {{ daraja_form.bank_transfers_enabled }}
-                                <label for="{{ daraja_form.bank_transfers_enabled.id_for_label }}" style="margin-left: 8px; font-weight: normal; cursor: pointer;">
-                                    Enable Direct Bank Transfers
-                                </label>
-                            </label>
-                            <small class="form-text text-muted">When enabled, students can view bank account details and make direct bank transfers</small>
-                            {% if daraja_form.bank_transfers_enabled.errors %}
-                                <div class="form-error">{{ daraja_form.bank_transfers_enabled.errors }}</div>
-                            {% endif %}
-                        </div>
-
-                        <div id="bank-transfer-fields" style="{% if not daraja_form.bank_transfers_enabled.value %}display: none;{% endif %}">
-                            <div class="form-row" style="margin-top: 20px;">
-                                <div class="form-group">
-                                    <label class="form-label">
-                                        <i class="fas fa-university"></i> Bank Name *
+                        <div class="integration-grid">
+                            <div class="integration-card full">
+                                <h5><i class="fas fa-info-circle"></i> Bank transfer overview</h5>
+                                <p class="integration-subtext">Provide bank account details for direct transfers and manual payment recording.</p>
+                                <div class="integration-toggle">
+                                    {{ daraja_form.bank_transfers_enabled }}
+                                    <label for="{{ daraja_form.bank_transfers_enabled.id_for_label }}" style="margin: 0; cursor: pointer;">
+                                        Enable Direct Bank Transfers
                                     </label>
-                                    {{ daraja_form.bank_name }}
-                                    <small class="form-text text-muted">e.g., Equity Bank, KCB, Co-operative Bank</small>
-                                    {% if daraja_form.bank_name.errors %}
-                                        <div class="form-error">{{ daraja_form.bank_name.errors }}</div>
-                                    {% endif %}
                                 </div>
-
-                                <div class="form-group">
-                                    <label class="form-label">
-                                        <i class="fas fa-user"></i> Account Name *
-                                    </label>
-                                    {{ daraja_form.bank_account_name }}
-                                    <small class="form-text text-muted">Name on the bank account</small>
-                                    {% if daraja_form.bank_account_name.errors %}
-                                        <div class="form-error">{{ daraja_form.bank_account_name.errors }}</div>
-                                    {% endif %}
-                                </div>
-                            </div>
-
-                            <div class="form-row">
-                                <div class="form-group">
-                                    <label class="form-label">
-                                        <i class="fas fa-hashtag"></i> Account Number *
-                                    </label>
-                                    {{ daraja_form.bank_account_number }}
-                                    <small class="form-text text-muted">Bank account number</small>
-                                    {% if daraja_form.bank_account_number.errors %}
-                                        <div class="form-error">{{ daraja_form.bank_account_number.errors }}</div>
-                                    {% endif %}
-                                </div>
-
-                                <div class="form-group">
-                                    <label class="form-label">
-                                        <i class="fas fa-map-marker-alt"></i> Branch Name
-                                    </label>
-                                    {{ daraja_form.bank_branch }}
-                                    <small class="form-text text-muted">Bank branch name (optional)</small>
-                                    {% if daraja_form.bank_branch.errors %}
-                                        <div class="form-error">{{ daraja_form.bank_branch.errors }}</div>
-                                    {% endif %}
-                                </div>
-                            </div>
-
-                            <div class="form-row">
-                                <div class="form-group">
-                                    <label class="form-label">
-                                        <i class="fas fa-globe"></i> SWIFT/BIC Code
-                                    </label>
-                                    {{ daraja_form.bank_swift_code }}
-                                    <small class="form-text text-muted">SWIFT code for international transfers (optional)</small>
-                                    {% if daraja_form.bank_swift_code.errors %}
-                                        <div class="form-error">{{ daraja_form.bank_swift_code.errors }}</div>
-                                    {% endif %}
-                                </div>
-                            </div>
-
-                            <div class="form-group full-width">
-                                <label class="form-label">
-                                    <i class="fas fa-info-circle"></i> Payment Instructions
-                                </label>
-                                {{ daraja_form.bank_transfer_instructions }}
-                                <small class="form-text text-muted">Instructions for students (e.g., "Use your admission number as payment reference")</small>
-                                {% if daraja_form.bank_transfer_instructions.errors %}
-                                    <div class="form-error">{{ daraja_form.bank_transfer_instructions.errors }}</div>
+                                <small>When enabled, students can view bank account details for transfers.</small>
+                                {% if daraja_form.bank_transfers_enabled.errors %}
+                                    <div class="form-error">{{ daraja_form.bank_transfers_enabled.errors }}</div>
                                 {% endif %}
+                            </div>
+
+                            <div id="bank-transfer-fields" class="integration-card full" style="{% if not daraja_form.bank_transfers_enabled.value %}display: none;{% endif %}">
+                                <h5><i class="fas fa-university"></i> Bank account details</h5>
+                                <div class="form-grid">
+                                    <div class="form-field">
+                                        <label class="form-label">Bank Name *</label>
+                                        {{ daraja_form.bank_name }}
+                                        <small>e.g., Equity Bank, KCB, Co-operative Bank</small>
+                                        {% if daraja_form.bank_name.errors %}
+                                            <div class="form-error">{{ daraja_form.bank_name.errors }}</div>
+                                        {% endif %}
+                                    </div>
+                                    <div class="form-field">
+                                        <label class="form-label">Account Name *</label>
+                                        {{ daraja_form.bank_account_name }}
+                                        <small>Name on the bank account</small>
+                                        {% if daraja_form.bank_account_name.errors %}
+                                            <div class="form-error">{{ daraja_form.bank_account_name.errors }}</div>
+                                        {% endif %}
+                                    </div>
+                                    <div class="form-field">
+                                        <label class="form-label">Account Number *</label>
+                                        {{ daraja_form.bank_account_number }}
+                                        <small>Bank account number</small>
+                                        {% if daraja_form.bank_account_number.errors %}
+                                            <div class="form-error">{{ daraja_form.bank_account_number.errors }}</div>
+                                        {% endif %}
+                                    </div>
+                                    <div class="form-field">
+                                        <label class="form-label">Branch Name</label>
+                                        {{ daraja_form.bank_branch }}
+                                        <small>Bank branch name (optional)</small>
+                                        {% if daraja_form.bank_branch.errors %}
+                                            <div class="form-error">{{ daraja_form.bank_branch.errors }}</div>
+                                        {% endif %}
+                                    </div>
+                                    <div class="form-field">
+                                        <label class="form-label">SWIFT/BIC Code</label>
+                                        {{ daraja_form.bank_swift_code }}
+                                        <small>International transfers (optional)</small>
+                                        {% if daraja_form.bank_swift_code.errors %}
+                                            <div class="form-error">{{ daraja_form.bank_swift_code.errors }}</div>
+                                        {% endif %}
+                                    </div>
+                                    <div class="form-field full-width">
+                                        <label class="form-label">Payment Instructions</label>
+                                        {{ daraja_form.bank_transfer_instructions }}
+                                        <small>Instructions for students (e.g., reference format).</small>
+                                        {% if daraja_form.bank_transfer_instructions.errors %}
+                                            <div class="form-error">{{ daraja_form.bank_transfer_instructions.errors }}</div>
+                                        {% endif %}
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="form-actions" style="margin-top: 24px;">
+                    <div class="form-actions integration-actions">
                         <button type="submit" class="btn btn-primary">
                             <i class="fas fa-save"></i> Save Payment Settings
                         </button>

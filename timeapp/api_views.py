@@ -14,16 +14,15 @@ from collections import defaultdict
 
 def get_eligible_semesters_for_student(year, semester):
     """
-    Get eligible semesters for a student based on new academic structure logic.
-    
-    Each academic year has 3 semesters.
-    For a student in Year Y, Semester S:
-    - Include Year Y, Semester S (current semester)
-    - Include immediate previous semester:
-      - If S > 1 → Year Y, Semester S-1
-      - If S = 1 → Year Y-1, Semester 3
-    
-    Returns: List of tuples (year, semester)
+    Get eligible semesters for a student for timetable generation / display.
+
+    Rules:
+    - Always include current semester (Year Y, Semester S)
+    - Include at most one previous semester within the same year:
+      - If S > 1 → include (Year Y, Semester S-1)
+      - If S = 1 → include ONLY (Year Y, Semester 1) (no cross-year carry)
+
+    Returns: List of tuples (year_of_study, semester)
     """
     eligible = []
     
@@ -34,9 +33,6 @@ def get_eligible_semesters_for_student(year, semester):
     if semester > 1:
         # Previous semester in same year
         eligible.append((year, semester - 1))
-    else:
-        # Semester 1 → Previous is Year Y-1, Semester 3
-        eligible.append((year - 1, 3))
     
     return eligible
 
@@ -49,7 +45,7 @@ def resolve_units_for_student_new_logic(college, student, academic_year):
     Returns: List of course_unit objects that are eligible for this student.
     """
     eligible_semesters = get_eligible_semesters_for_student(
-        student.year_of_study, 
+        student.year_of_study,
         student.current_semester
     )
     
@@ -59,9 +55,15 @@ def resolve_units_for_student_new_logic(college, student, academic_year):
         course=student.course
     ).select_related('unit').distinct()
     
-    # Filter to only include units from eligible semesters
+    # Filter to only include units from eligible semesters (current + immediate previous only)
+    # Never include future semesters beyond student's current semester.
     eligible_units = []
     for course_unit in course_units:
+        # Safety check: exclude any future semesters beyond the student's current semester/year
+        if (course_unit.year_of_study > student.year_of_study) or (
+            course_unit.year_of_study == student.year_of_study and course_unit.semester > student.current_semester
+        ):
+            continue
         if (course_unit.year_of_study, course_unit.semester) in eligible_semesters:
             eligible_units.append(course_unit)
     
@@ -312,8 +314,8 @@ def api_teachers(request):
         active_courses = CollegeCourse.objects.filter(
             college=college,
             students__status='active',
-            students__enrollments__academic_year=current_academic_year,
-            students__enrollments__semester=current_semester
+            students__semester_signins__academic_year=current_academic_year,
+            students__semester_signins__semester=current_semester
         ).distinct()
         
         # Get units for these courses
@@ -638,13 +640,6 @@ def api_classrooms(request):
                         'error': f'Duplicate short name: {short_name}'
                     }, status=400)
                 
-                # Check database duplicates
-                if TimeAppClassroom.objects.filter(college=college, name=name).exists():
-                    return JsonResponse({
-                        'success': False,
-                        'error': f'Classroom "{name}" already exists'
-                    }, status=400)
-                
                 names.append(name)
                 short_names.append(short_name)
             
@@ -698,7 +693,7 @@ def api_generate_timetable(request):
             data = json.loads(request.body)
             academic_year = data.get('academic_year')
             semester = data.get('semester')
-            period_source = data.get('period_source', 'course')  # Default to 'course' for backward compatibility
+            period_source = 'course'  # Always use course_units period; ignore unit-defined period
             regenerate = data.get('regenerate', False)  # Flag for fresh random assignment
         except (json.JSONDecodeError, AttributeError):
             academic_year = None
@@ -768,6 +763,13 @@ def api_generate_timetable(request):
         # Get classrooms
         classrooms = list(TimeAppClassroom.objects.filter(college=college).order_by('name'))
         
+        # Get active lecturers
+        lecturers = CustomUser.objects.filter(
+            college=college,
+            role='lecturer',
+            is_active=True
+        )
+        
         # Validation: Check prerequisites before generation
         if not days or len(days) == 0:
             return JsonResponse({
@@ -785,6 +787,12 @@ def api_generate_timetable(request):
             return JsonResponse({
                 'success': False,
                 'error': 'No classrooms defined. Please define at least one classroom in the Classrooms section.'
+            }, status=400)
+        
+        if not lecturers.exists():
+            return JsonResponse({
+                'success': False,
+                'error': 'No active teachers found. Please add at least one lecturer before generating the timetable.'
             }, status=400)
         
         # CRITICAL: Fetch units from STUDY dataset (this is the ONLY source for generation)
@@ -824,12 +832,12 @@ def api_generate_timetable(request):
                 
                 for course_unit in eligible_course_units:
                     unit = course_unit.unit
-                    # Use course_unit's year and semester for the key (not student's current)
-                    key = (unit.id, course_unit.year_of_study, course_unit.semester)
+                    unit_key = (unit.code, course_unit.year_of_study, course_unit.semester)
                     
-                    if key not in units_dict:
-                        units_dict[key] = {
+                    if unit_key not in units_dict:
+                        units_dict[unit_key] = {
                             'unit_id': unit.id,
+                            'unit_code': unit.code,
                             'unit': unit,
                             'course_unit': course_unit,
                             'year_of_study': course_unit.year_of_study,
@@ -838,8 +846,8 @@ def api_generate_timetable(request):
                             'courses': set()
                         }
                     
-                    units_dict[key]['student_ids'].add(student.id)
-                    units_dict[key]['courses'].add(student.course)
+                    units_dict[unit_key]['student_ids'].add(student.id)
+                    units_dict[unit_key]['courses'].add(student.course)
             
             # Convert to list format
             study_units = []
@@ -876,11 +884,12 @@ def api_generate_timetable(request):
                 
                 for course_unit in eligible_course_units:
                     unit = course_unit.unit
-                    key = (unit.id, course_unit.year_of_study, course_unit.semester)
+                    unit_key = (unit.code, course_unit.year_of_study, course_unit.semester)
                     
-                    if key not in units_dict:
-                        units_dict[key] = {
+                    if unit_key not in units_dict:
+                        units_dict[unit_key] = {
                             'unit_id': unit.id,
+                            'unit_code': unit.code,
                             'unit': unit,
                             'course_unit': course_unit,
                             'year_of_study': course_unit.year_of_study,
@@ -889,8 +898,8 @@ def api_generate_timetable(request):
                             'courses': set()
                         }
                     
-                    units_dict[key]['student_ids'].add(student.id)
-                    units_dict[key]['courses'].add(student.course)
+                    units_dict[unit_key]['student_ids'].add(student.id)
+                    units_dict[unit_key]['courses'].add(student.course)
             
             # Convert to list format
             study_units = []
@@ -951,8 +960,7 @@ def api_generate_timetable(request):
             1. Student is NOT suspended
             2. Student has signed in for the semester
             3. Student has current year and semester
-            4. Student's year and semester match the unit's year and semester
-            5. Unit's year and semester match the course unit definition
+            4. Student's year and semester match the course unit definition
             """
             # Check 1: Student is not suspended
             if student.status == 'suspended':
@@ -962,24 +970,16 @@ def api_generate_timetable(request):
             if not student.current_semester or not student.year_of_study:
                 return False, 'Student missing current year or semester'
             
-            # Determine which year and semester to use based on period_source
-            if period_source == 'unit':
-                # Use unit's year and semester
-                required_year = unit.year
-                required_semester = unit.semester
-            else:
-                # Use course unit's year and semester
-                required_year = course_unit.year_of_study
-                required_semester = course_unit.semester
+            # Use course unit's year and semester only (ignore unit-defined period)
+            # period_source is ignored for timetable generation.
+            required_year = course_unit.year_of_study
+            required_semester = course_unit.semester
             
-            # Check 4: Student's year and semester match unit's year and semester
+            # Check 4: Student's year and semester match course unit definition
             if student.year_of_study != required_year or student.current_semester != required_semester:
                 return False, f'Student year/semester ({student.year_of_study}/{student.current_semester}) does not match unit ({required_year}/{required_semester})'
             
-            # Check 5: Unit's year and semester match course unit definition OR unit year/semester definition as defined in TimeApp settings
-            # When period_source == 'unit': Use unit's own year/semester (unit definition from TimeApp settings)
-            # When period_source == 'course': Use course unit's year/semester (course unit definition)
-            # Both are valid - no need to enforce matching between them
+            # Note: Unit's own year/semester is intentionally ignored.
             
             # Check 2 (detailed): Student has signed in for the academic year (not semester-specific)
             # Get the academic year from the timetable generation context
@@ -1003,21 +1003,21 @@ def api_generate_timetable(request):
         # OLD LOGIC COMMENTED: Previously only used current semester units
         valid_units = []
         excluded_units = []  # Track units excluded before generation
-        unit_to_courses = defaultdict(list)  # Track which courses share each unit
-        processed_unit_ids = set()  # Track units already processed (to handle units in multiple courses)
+        unit_to_courses = defaultdict(list)  # Track which courses share each unit key
+        processed_unit_keys = set()  # Track unit keys already processed (to handle shared units)
         
         # Process each unit from STUDY dataset (already filtered by new semester resolution logic)
         for study_unit_data in study_units:
             unit = study_unit_data['unit']
             course_unit = study_unit_data['course_unit']
-            unit_id = unit.id
+            unit_key = (unit.code, course_unit.year_of_study, course_unit.semester)
             
             # Skip if unit already processed (units in multiple courses should be considered as ONE unit)
-            if unit_id in processed_unit_ids:
+            if unit_key in processed_unit_keys:
                 # Still track the courses for this unit
                 for course in study_unit_data['courses']:
-                    if not any(c['course_id'] == course.id for c in unit_to_courses[unit_id]):
-                        unit_to_courses[unit_id].append({
+                    if not any(c['course_id'] == course.id for c in unit_to_courses[unit_key]):
+                        unit_to_courses[unit_key].append({
                             'course_id': course.id,
                             'course_name': course.name,
                             'course_code': course.code
@@ -1027,7 +1027,7 @@ def api_generate_timetable(request):
             # Check if unit has teacher assigned
             if not unit.assigned_lecturer:
                 excluded_units.append({
-                    'unit_id': unit_id,
+                    'unit_id': unit.id,
                     'unit_code': unit.code,
                     'unit_name': unit.name,
                     'course_code': study_unit_data['courses'][0].code if study_unit_data['courses'] else 'N/A',
@@ -1035,7 +1035,7 @@ def api_generate_timetable(request):
                     'reason': 'No assigned lecturer',
                     'category': 'excluded'
                 })
-                processed_unit_ids.add(unit_id)
+                processed_unit_keys.add(unit_key)
                 continue
             
             # Unit is valid - add to valid units
@@ -1050,7 +1050,8 @@ def api_generate_timetable(request):
                 times_per_week = 1
             
             valid_units.append({
-                'unit_id': unit_id,
+                'unit_id': unit.id,
+                'unit_key': unit_key,
                 'unit_code': unit.code,
                 'unit_name': unit.name,
                 'teacher_id': unit.assigned_lecturer.id,
@@ -1059,6 +1060,7 @@ def api_generate_timetable(request):
                 'course_id': primary_course.id,
                 'course_name': primary_course.name,
                 'course_code': primary_course.code,
+                'year_of_study': study_unit_data['year_of_study'],
                 'semester': study_unit_data['semester'],
                 'student_count': study_unit_data['student_count'],
                 'times_per_week': times_per_week  # Number of times this unit should appear in timetable
@@ -1066,14 +1068,14 @@ def api_generate_timetable(request):
             
             # Track all courses for this unit
             for course in study_unit_data['courses']:
-                if not any(c['course_id'] == course.id for c in unit_to_courses[unit_id]):
-                    unit_to_courses[unit_id].append({
+                if not any(c['course_id'] == course.id for c in unit_to_courses[unit_key]):
+                    unit_to_courses[unit_key].append({
                         'course_id': course.id,
                         'course_name': course.name,
                         'course_code': course.code
                     })
             
-            processed_unit_ids.add(unit_id)
+            processed_unit_keys.add(unit_key)
         
         # Validation: Check if we have units and teachers
         if not valid_units:
@@ -1089,16 +1091,30 @@ def api_generate_timetable(request):
                 'success': False,
                 'error': f'{len(units_without_teachers)} unit(s) do not have assigned teachers. Please assign teachers to all units before generating timetable.'
             }, status=400)
+
+        # Build unit -> assigned classrooms map (respect classroom assignments if defined)
+        unit_ids = [u['unit_id'] for u in valid_units]
+        unit_classroom_map = defaultdict(list)
+        if unit_ids:
+            unit_classroom_assignments = TimeAppUnitClassroom.objects.filter(
+                unit_id__in=unit_ids,
+                classroom__college=college
+            ).select_related('classroom')
+            for assignment in unit_classroom_assignments:
+                unit_classroom_map[assignment.unit_id].append(assignment.classroom)
+            # Ensure consistent ordering for deterministic selection
+            for unit_id, classroom_list in unit_classroom_map.items():
+                classroom_list.sort(key=lambda c: c.name)
         
         # Scheduling Rule 1: Courses sharing same units must share same time slot
         # Group units by shared units
         shared_unit_groups = defaultdict(list)
         for unit_data in valid_units:
-            unit_id = unit_data['unit_id']
-            # If multiple courses share this unit, they must be scheduled together
-            if len(unit_to_courses[unit_id]) > 1:
+            unit_key = unit_data['unit_key']
+            # If multiple courses share this unit key, they must be scheduled together
+            if len(unit_to_courses[unit_key]) > 1:
                 # Create a key based on all courses sharing this unit
-                course_ids = tuple(sorted([c['course_id'] for c in unit_to_courses[unit_id]]))
+                course_ids = tuple(sorted([c['course_id'] for c in unit_to_courses[unit_key]]))
                 shared_unit_groups[course_ids].append(unit_data)
             else:
                 # Single course unit
@@ -1116,19 +1132,19 @@ def api_generate_timetable(request):
                 timetable_data[day][time_key] = []
         
         # Track assignments to prevent conflicts and duplicates
-        assigned_units = set()  # Track unit_ids that have been assigned
+        assigned_units = set()  # Track unit_keys that have been assigned
         teacher_schedule = defaultdict(set)  # Track teacher time slots: {teacher_id: {(day, time)}}
         classroom_schedule = defaultdict(set)  # Track classroom time slots: {classroom_id: {(day, time)}}
         course_schedule = defaultdict(set)  # Track course time slots: {course_id: {(day, time)}}
-        unit_assignments = {}  # Track where each unit is assigned: {unit_id: (day, time)}
+        unit_assignments = {}  # Track where each unit is assigned: {unit_key: (day, time)}
         
         # Collect all units and expand based on times_per_week
         # Each unit should appear times_per_week number of times in the timetable
         unique_units = {}
         for unit_data in valid_units:
-            unit_id = unit_data['unit_id']
-            if unit_id not in unique_units:
-                unique_units[unit_id] = unit_data
+            unit_key = unit_data['unit_key']
+            if unit_key not in unique_units:
+                unique_units[unit_key] = unit_data
         
         # Expand units based on times_per_week
         all_units = []
@@ -1140,42 +1156,30 @@ def api_generate_timetable(request):
         
         failed_units = []
         
-        # Even distribution: round-robin across days
-        # If regenerate flag is set, use random starting point for fresh assignment
+        # Randomize generation to avoid deterministic/series-based placement.
+        # We still maintain all constraints (teacher/course/classroom conflicts, period rules, semester filtering).
         import random
-        if regenerate:
-            day_index = random.randint(0, len(days) - 1) if days else 0
-            time_index = random.randint(0, len(time_slots) - 1) if time_slots else 0
-            # Also shuffle units for random assignment order
-            random.shuffle(all_units)
-        else:
-            day_index = 0
-            time_index = 0
-        
-        # Sort units by priority (shared units first, then by student count)
-        # Only sort if not regenerating (to maintain random order)
-        if not regenerate:
-            sorted_units = sorted(all_units, key=lambda u: (
-                -len(unit_to_courses[u['unit_id']]),  # Shared units first
-                -u['student_count']  # More students first
-            ))
-        else:
-            sorted_units = all_units  # Use shuffled order
+        day_index = random.randint(0, len(days) - 1) if days else 0
+        time_index = random.randint(0, len(time_slots) - 1) if time_slots else 0
+
+        # Shuffle units so each generation produces different results.
+        random.shuffle(all_units)
+        sorted_units = all_units
         
         for unit_data in sorted_units:
             unit_id = unit_data['unit_id']
+            unit_key = unit_data['unit_key']
             teacher_id = unit_data['teacher_id']
             
             # Note: We allow the same unit to be assigned multiple times
             # based on times_per_week, so we don't skip if already assigned
             
             assigned = False
-            attempts = 0
             max_attempts = len(days) * len(time_slots)
             conflict_reasons = []  # Track all conflicts encountered
             
             # Get all courses for this unit
-            courses_list = unit_to_courses.get(unit_id, [])
+            courses_list = unit_to_courses.get(unit_key, [])
             course_ids = [c['course_id'] for c in courses_list]
             
             # Try to assign starting from current day_index for even distribution
@@ -1211,13 +1215,19 @@ def api_generate_timetable(request):
                 
                 # Rule 3: Check if we have available classrooms
                 available_classroom = None
+                allowed_classrooms = []
                 if classrooms:
-                    # Find available classroom
-                    for classroom in classrooms:
+                    # Respect unit classroom assignments if present; otherwise use all classrooms
+                    allowed_classrooms = unit_classroom_map.get(unit_id) or classrooms
+
+                    # Find available classroom within allowed set (randomized to avoid deterministic placement)
+                    candidate_classrooms = list(allowed_classrooms)
+                    random.shuffle(candidate_classrooms)
+                    for classroom in candidate_classrooms:
                         if (day, time_key) not in classroom_schedule[classroom.id]:
                             available_classroom = classroom
                             break
-                    
+
                     if not available_classroom:
                         attempt_conflicts.append("Classroom conflict")
                         conflict_reasons.append("Classroom conflict")
@@ -1225,8 +1235,8 @@ def api_generate_timetable(request):
                 else:
                     available_classroom = None
                 
-                # Check slot capacity (max units per slot = number of classrooms or 1)
-                max_per_slot = len(classrooms) if classrooms else 1
+                # Check slot capacity (max units per slot = allowed classrooms or 1)
+                max_per_slot = len(allowed_classrooms) if allowed_classrooms else (len(classrooms) if classrooms else 1)
                 if len(timetable_data[day][time_key]) >= max_per_slot:
                     attempt_conflicts.append("Slot full")
                     conflict_reasons.append("Slot full")
@@ -1244,6 +1254,7 @@ def api_generate_timetable(request):
                 timetable_data[day][time_key].append({
                     'unit_code': unit_data['unit_code'],
                     'unit_name': unit_data['unit_name'],
+                    'teacher_id': unit_data['teacher_id'],
                     'teacher_name': unit_data['teacher_name'],
                     'teacher_username': unit_data['teacher_username'],
                     'course_code': unit_data['course_code'],
@@ -1251,19 +1262,20 @@ def api_generate_timetable(request):
                     'courses': [{'course_code': c['course_code'], 'course_name': c['course_name']} for c in courses_list],
                     'classroom_name': classroom_name,
                     'classroom_id': classroom_id,
+                    'year_of_study': unit_data['year_of_study'],
                     'semester': unit_data['semester']
                 })
                 
                 # Mark this assignment instance (allow multiple assignments of same unit)
                 # We still track unit_id to count how many times it's been assigned
-                assigned_units.add(unit_id)  # Track that this unit has been assigned at least once
+                assigned_units.add(unit_key)  # Track that this unit has been assigned at least once
                 teacher_schedule[teacher_id].add((day, time_key))
                 if classroom:
                     classroom_schedule[classroom_id].add((day, time_key))
                 # Update course schedules for all courses that share this unit
                 for course_id in course_ids:
                     course_schedule[course_id].add((day, time_key))
-                unit_assignments[unit_id] = (day, time_key)
+                unit_assignments[unit_key] = (day, time_key)
                 
                 assigned = True
                 break  # Successfully assigned, move to next unit

@@ -64,7 +64,8 @@
             display: flex;
             align-items: center;
             padding: 0 24px;
-            overflow-x: auto;
+            overflow-x: auto !important;
+            overflow-y: visible !important;
             white-space: nowrap;
         }
         .top-nav-menu::-webkit-scrollbar {
@@ -85,9 +86,11 @@
             margin: 0;
             padding: 0;
             width: 100%;
+            overflow: visible !important;
         }
         .top-nav-menu-item {
             margin: 0;
+            overflow: visible;
         }
         .top-nav-menu-link {
             display: flex;
@@ -112,6 +115,102 @@
         }
         .top-nav-menu-link i {
             font-size: 16px;
+        }
+
+        .classtime-item {
+            position: relative;
+        }
+
+        .classtime-tooltip {
+            position: fixed;
+            top: calc(100% + 8px);
+            left: 0;
+            width: 520px;
+            max-height: 360px;
+            overflow: auto;
+            background: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.18);
+            padding: 12px;
+            display: none;
+            pointer-events: auto;
+            z-index: 1200;
+            max-width: calc(100vw - 24px);
+        }
+
+        .classtime-item:hover .classtime-tooltip {
+            display: block;
+        }
+
+        .classtime-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: #111827;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .classtime-subtitle {
+            font-size: 11px;
+            color: #6b7280;
+        }
+
+        .classtime-loading,
+        .classtime-empty {
+            font-size: 12px;
+            color: #6b7280;
+            padding: 12px 6px;
+            text-align: center;
+        }
+
+        .classtime-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+            background: #ffffff;
+        }
+
+        .classtime-table th,
+        .classtime-table td {
+            border: 1px solid #e5e7eb;
+            padding: 6px;
+            vertical-align: top;
+            min-width: 90px;
+        }
+
+        .classtime-table th {
+            background: #f3f4f6;
+            font-weight: 600;
+            color: #111827;
+            text-align: center;
+        }
+
+        .classtime-entry {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            padding: 4px 6px;
+            border-radius: 6px;
+            background: #f8fafc;
+            border-left: 3px solid var(--primary-color, #1e40af);
+            margin-bottom: 4px;
+        }
+
+        .classtime-entry:last-child {
+            margin-bottom: 0;
+        }
+
+        .classtime-unit {
+            font-weight: 600;
+            color: var(--primary-color, #1e40af);
+        }
+
+        .classtime-classroom {
+            font-size: 10px;
+            color: #4b5563;
         }
         @media (max-width: 768px) {
             .top-nav-menu {
@@ -3443,6 +3542,21 @@
                     <span>Time</span>
                 </a>
             </li>
+            <li class="top-nav-menu-item classtime-item" onmouseenter="loadClasstimePreview()">
+                <a href="#" class="top-nav-menu-link" id="classtimeLink">
+                    <i class="fas fa-calendar-day"></i>
+                    <span>Classtime</span>
+                </a>
+                <div class="classtime-tooltip" id="classtimeTooltip">
+                    <div class="classtime-title">
+                        <span>My Classtime</span>
+                        <span class="classtime-subtitle" id="classtimeSubtitle"></span>
+                    </div>
+                    <div id="classtimeContent" class="classtime-loading">
+                        Loading timetable...
+                    </div>
+                </div>
+            </li>
             <li class="top-nav-menu-item">
                 <a href="#" class="top-nav-menu-link" data-section="exams-section">
                     <i class="fas fa-clipboard-check"></i>
@@ -5127,16 +5241,16 @@
             </div>
             
             <div class="tabs" style="margin-bottom: 24px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--border-radius); padding: 6px;">
-                <button class="tab-btn active {% if not user.is_college_admin %}disabled{% endif %}" id="academic-settings-top-tab" onclick="{% if user.is_college_admin %}switchAcademicConfigTab('academic'){% endif %}" {% if not user.is_college_admin %}disabled{% endif %}>
+                <button class="tab-btn academic-config-tab-btn active {% if not user.is_college_admin %}disabled{% endif %}" id="academic-settings-top-tab" data-tab="academic" {% if not user.is_college_admin %}disabled{% endif %}>
                     <i class="fas fa-calendar-alt"></i> Academic Settings
                 </button>
-                <button class="tab-btn {% if not user.is_college_admin %}disabled{% endif %}" id="grading-system-top-tab" onclick="{% if user.is_college_admin %}switchAcademicConfigTab('grading'){% endif %}" {% if not user.is_college_admin %}disabled{% endif %}>
+                <button class="tab-btn academic-config-tab-btn {% if not user.is_college_admin %}disabled{% endif %}" id="grading-system-top-tab" data-tab="grading" {% if not user.is_college_admin %}disabled{% endif %}>
                     <i class="fas fa-graduation-cap"></i> Grading System
                 </button>
-                <button class="tab-btn {% if not user.is_college_admin %}disabled{% endif %}" id="nominal-roll-top-tab" onclick="{% if user.is_college_admin %}switchAcademicConfigTab('nominal'){% endif %}" {% if not user.is_college_admin %}disabled{% endif %}>
+                <button class="tab-btn academic-config-tab-btn {% if not user.is_college_admin %}disabled{% endif %}" id="nominal-roll-top-tab" data-tab="nominal" {% if not user.is_college_admin %}disabled{% endif %}>
                     <i class="fas fa-clipboard-check"></i> Nominal Roll
                 </button>
-                <button class="tab-btn {% if not user.is_college_admin %}disabled{% endif %}" id="reports-top-tab" onclick="{% if user.is_college_admin %}switchAcademicConfigTab('reports'){% endif %}" {% if not user.is_college_admin %}disabled{% endif %}>
+                <button class="tab-btn academic-config-tab-btn {% if not user.is_college_admin %}disabled{% endif %}" id="reports-top-tab" data-tab="reports" {% if not user.is_college_admin %}disabled{% endif %}>
                     <i class="fas fa-file-alt"></i> Reports
                 </button>
             </div>
@@ -10709,6 +10823,13 @@
                     </style>
                 </head>
                 <body>
+    <div id="mytimeMeta"
+         data-user-id="{{ user.id|default:0 }}"
+         data-username="{{ user.username|escapejs }}"
+         data-full-name="{{ user.get_full_name|default:user.username|escapejs }}"
+         data-academic-year="{{ college.current_academic_year|default:'' }}"
+         data-semester="{{ college.current_semester|default:1 }}"
+         style="display: none;"></div>
                     <h1>Student List</h1>
                     <table>
                         <thead>
@@ -20357,6 +20478,28 @@
         window.openTimetableModal = openTimetableModal;
 
         // MYTIME Section Functions
+        const mytimeMeta = document.getElementById('mytimeMeta');
+        const mytimeCurrentUserId = mytimeMeta ? parseInt(mytimeMeta.dataset.userId || '0', 10) : 0;
+        const mytimeCurrentUsername = mytimeMeta ? (mytimeMeta.dataset.username || '') : '';
+        const mytimeCurrentFullName = mytimeMeta ? (mytimeMeta.dataset.fullName || '') : '';
+        const mytimeDefaultAcademicYear = mytimeMeta ? (mytimeMeta.dataset.academicYear || '') : '';
+        const mytimeDefaultSemester = mytimeMeta ? parseInt(mytimeMeta.dataset.semester || '1', 10) : 1;
+
+        function buildMytimeFallbackOption() {
+            const option = document.createElement('option');
+            option.value = mytimeCurrentUserId || '';
+            option.textContent = mytimeCurrentFullName || mytimeCurrentUsername || 'Current User';
+            option.dataset.username = mytimeCurrentUsername || '';
+            option.dataset.fullName = mytimeCurrentFullName || '';
+            return option;
+        }
+
+        function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+            return fetch(url, { ...options, signal: controller.signal })
+                .finally(() => clearTimeout(timeoutId));
+        }
         async function loadMytimeSection() {
             await loadMytimeLecturers();
             await loadMytimeTimetable();
@@ -20373,7 +20516,7 @@
                 select.innerHTML = '';
                 
                 // Get current user
-                const currentUserId = {{ user.id|default:0 }};
+                const currentUserId = mytimeCurrentUserId;
                 let currentUserFound = false;
                 
                 if (data.results && data.results.length > 0) {
@@ -20381,6 +20524,8 @@
                         const option = document.createElement('option');
                         option.value = lecturer.id;
                         option.textContent = lecturer.full_name || lecturer.username || `Lecturer ${lecturer.id}`;
+                        option.dataset.username = lecturer.username || '';
+                        option.dataset.fullName = lecturer.full_name || '';
                         if (lecturer.id === currentUserId) {
                             option.selected = true;
                             currentUserFound = true;
@@ -20391,9 +20536,7 @@
                 
                 // If current user not found, add them
                 if (!currentUserFound && currentUserId) {
-                    const option = document.createElement('option');
-                    option.value = currentUserId;
-                    option.textContent = '{{ user.get_full_name|default:user.username }}';
+                    const option = buildMytimeFallbackOption();
                     option.selected = true;
                     select.insertBefore(option, select.firstChild);
                 }
@@ -20402,7 +20545,14 @@
                 select.addEventListener('change', loadMytimeTimetable);
             } catch (error) {
                 console.error('Error loading lecturers:', error);
-                select.innerHTML = '<option value="">Error loading lecturers</option>';
+                select.innerHTML = '';
+                const fallbackOption = buildMytimeFallbackOption();
+                if (fallbackOption.value) {
+                    fallbackOption.selected = true;
+                    select.appendChild(fallbackOption);
+                } else {
+                    select.innerHTML = '<option value="">Error loading lecturers</option>';
+                }
             }
         }
 
@@ -20412,34 +20562,26 @@
             if (!container || !lecturerSelect) return;
 
             const lecturerId = lecturerSelect.value;
-            if (!lecturerId) {
-                container.innerHTML = '<div class="empty-state"><p>Please select a lecturer</p></div>';
-                return;
+            if (!lecturerId && mytimeCurrentUserId) {
+                lecturerSelect.value = String(mytimeCurrentUserId);
             }
+
+            const selectedOption = lecturerSelect.options[lecturerSelect.selectedIndex];
+            const selectedUsername = selectedOption && selectedOption.dataset.username ? selectedOption.dataset.username : mytimeCurrentUsername;
+            const selectedFullName = selectedOption && selectedOption.dataset.fullName ? selectedOption.dataset.fullName : mytimeCurrentFullName;
 
             container.innerHTML = '<div class="loading-state"><i class="fas fa-spinner fa-spin"></i> Loading timetable...</div>';
 
             try {
                 // Get current academic year and semester from college settings
-                let academicYear = '{{ college.current_academic_year|default:"" }}';
-                let semester = {{ college.current_semester|default:1 }};
-                
-                try {
-                    const settingsResponse = await fetch(`/api/${window.COLLEGE_SLUG}/college/settings/`);
-                    if (settingsResponse.ok) {
-                        const settingsData = await settingsResponse.json();
-                        academicYear = settingsData.current_academic_year || academicYear;
-                        semester = settingsData.current_semester || semester;
-                    }
-                } catch (e) {
-                    console.warn('Could not fetch settings, using defaults');
-                }
+                let academicYear = mytimeDefaultAcademicYear;
+                let semester = mytimeDefaultSemester;
                 
                 // Get published timetable from TimeApp
-                const response = await fetch(`/time/api/timetable/?academic_year=${encodeURIComponent(academicYear)}&semester=${semester}`);
+                const response = await fetchWithTimeout(`/time/api/timetable/?academic_year=${encodeURIComponent(academicYear)}&semester=${semester}`);
                 
                 if (!response.ok) {
-                    container.innerHTML = '<div class="empty-state"><p>No timetable available for the selected academic period.</p></div>';
+                    container.innerHTML = '<div class="empty-state"><p>Timetable not available.</p></div>';
                     return;
                 }
                 
@@ -20447,7 +20589,7 @@
                 
                 // Handle empty or missing timetable data
                 if (!data.success) {
-                    container.innerHTML = '<div class="empty-state"><p>No timetable available</p></div>';
+                    container.innerHTML = '<div class="empty-state"><p>Timetable not available.</p></div>';
                     return;
                 }
 
@@ -20455,11 +20597,11 @@
                 const timetableData = data.timetable || data.timetable_data || {};
                 const days = data.days || [];
                 const timeSlots = data.time_slots || [];
-                const lecturerIdInt = parseInt(lecturerId);
+                const lecturerIdInt = parseInt(lecturerSelect.value || mytimeCurrentUserId || '0', 10);
 
                 // Check if we have any data at all
                 if (!days.length || !timeSlots.length) {
-                    container.innerHTML = '<div class="empty-state"><p>No timetable data available</p></div>';
+                    container.innerHTML = '<div class="empty-state"><p>Timetable not available.</p></div>';
                     return;
                 }
 
@@ -20488,8 +20630,18 @@
                         
                         // Filter entries for this lecturer
                         const lecturerEntries = entries.filter(entry => {
-                            const entryLecturerId = entry.lecturer_id || entry.lecturer?.id || entry.lecturer_id;
-                            return entryLecturerId === lecturerIdInt;
+                            if (entry.teacher_id && entry.teacher_id === lecturerIdInt) {
+                                return true;
+                            }
+                            const entryUsername = (entry.teacher_username || '').toLowerCase();
+                            const entryName = (entry.teacher_name || '').toLowerCase();
+                            if (selectedUsername && entryUsername) {
+                                return entryUsername === selectedUsername.toLowerCase();
+                            }
+                            if (selectedFullName && entryName) {
+                                return entryName === selectedFullName.toLowerCase();
+                            }
+                            return false;
                         });
 
                         if (lecturerEntries.length > 0) {
@@ -20525,15 +20677,196 @@
                 
                 // If no entries found for this lecturer, show empty state
                 if (!hasEntries) {
-                    container.innerHTML = '<div class="empty-state" style="padding: 40px; text-align: center; color: #666;"><i class="fas fa-calendar-times" style="font-size: 48px; margin-bottom: 16px; opacity: 0.5;"></i><p style="font-size: 16px;">No timetable available for the selected lecturer</p></div>';
+                    container.innerHTML = '<div class="empty-state" style="padding: 40px; text-align: center; color: #666;"><i class="fas fa-calendar-times" style="font-size: 48px; margin-bottom: 16px; opacity: 0.5;"></i><p style="font-size: 16px;">Timetable not available.</p></div>';
                 } else {
                     container.innerHTML = html;
                 }
             } catch (error) {
                 console.error('Error loading timetable:', error);
-                container.innerHTML = '<div class="empty-state" style="padding: 40px; text-align: center; color: #666;"><p>Error loading timetable. Please try again.</p></div>';
+                container.innerHTML = '<div class="empty-state" style="padding: 40px; text-align: center; color: #666;"><p>Timetable not available.</p></div>';
             }
         }
+
+        let classtimeLoading = false;
+        let classtimeLoaded = false;
+        let classtimeCachedKey = '';
+        let classtimeRequestId = 0;
+        let classtimeLoadingStartedAt = 0;
+
+        function getClasstimeMatch(entry, lecturerIdInt, selectedUsername, selectedFullName) {
+            if (entry.teacher_id && entry.teacher_id === lecturerIdInt) {
+                return true;
+            }
+            const entryUsername = (entry.teacher_username || '').toLowerCase();
+            const entryName = (entry.teacher_name || '').toLowerCase();
+            if (selectedUsername && entryUsername) {
+                return entryUsername === selectedUsername.toLowerCase();
+            }
+            if (selectedFullName && entryName) {
+                return entryName === selectedFullName.toLowerCase();
+            }
+            return false;
+        }
+
+        function renderClasstime(container, subtitleEl, data, academicYear, semester) {
+            const timetableData = data.timetable || data.timetable_data || {};
+            const days = data.days || [];
+            const timeSlots = data.time_slots || [];
+
+            subtitleEl.textContent = `${academicYear} • Semester ${semester}`;
+
+            if (!days.length || !timeSlots.length) {
+                container.innerHTML = '<div class="classtime-empty">Timetable not available.</div>';
+                return;
+            }
+
+            const lecturerIdInt = parseInt(String(mytimeCurrentUserId || '0'), 10);
+            const selectedUsername = mytimeCurrentUsername || '';
+            const selectedFullName = mytimeCurrentFullName || '';
+
+            let hasEntries = false;
+            let html = '<div class="table-responsive" style="overflow-x: auto;"><table class="classtime-table">';
+            html += '<thead><tr><th>Time</th>';
+            days.forEach(day => {
+                const dayName = typeof day === 'string' ? day : day.name || day;
+                html += `<th>${dayName}</th>`;
+            });
+            html += '</tr></thead><tbody>';
+
+            timeSlots.forEach(slot => {
+                const startTime = slot.start_time || slot.startTime || '';
+                const endTime = slot.end_time || slot.endTime || '';
+                html += `<tr><th>${startTime} - ${endTime}</th>`;
+                days.forEach(day => {
+                    const dayKey = typeof day === 'string' ? day : day.name || day;
+                    const dayData = timetableData[dayKey] || {};
+                    const entries = dayData[startTime] || [];
+                    const matched = entries.filter(entry => getClasstimeMatch(entry, lecturerIdInt, selectedUsername, selectedFullName));
+                    if (matched.length > 0) {
+                        hasEntries = true;
+                    }
+                    html += '<td>';
+                    matched.forEach(entry => {
+                        const unitCode = entry.unit_code || entry.unit?.code || '-';
+                        const classroom = entry.classroom_name || entry.classroom?.name || 'TBA';
+                        html += `<div class="classtime-entry"><span class="classtime-unit">${unitCode}</span><span class="classtime-classroom">${classroom}</span></div>`;
+                    });
+                    html += '</td>';
+                });
+                html += '</tr>';
+            });
+
+            html += '</tbody></table></div>';
+
+            if (!hasEntries) {
+                container.innerHTML = '<div class="classtime-empty">Timetable not available.</div>';
+            } else {
+                container.innerHTML = html;
+            }
+        }
+
+        async function loadClasstimePreview() {
+            if (classtimeLoading && Date.now() - classtimeLoadingStartedAt < 12000) {
+                return;
+            }
+            const container = document.getElementById('classtimeContent');
+            const subtitleEl = document.getElementById('classtimeSubtitle');
+            if (!container || !subtitleEl) return;
+
+            container.innerHTML = '<div class="classtime-loading">Loading timetable...</div>';
+            classtimeLoading = true;
+            classtimeLoadingStartedAt = Date.now();
+            const requestId = ++classtimeRequestId;
+            const timeoutId = setTimeout(() => {
+                if (requestId !== classtimeRequestId) {
+                    return;
+                }
+                container.innerHTML = '<div class="classtime-empty">Timetable not available.</div>';
+                classtimeLoading = false;
+            }, 12000);
+
+            try {
+                let academicYear = mytimeDefaultAcademicYear;
+                let semester = mytimeDefaultSemester;
+                if (!academicYear) {
+                    const now = new Date();
+                    const startYear = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+                    academicYear = `${startYear}/${startYear + 1}`;
+                }
+
+                const cacheKey = `${academicYear}:${semester}`;
+                if (classtimeLoaded && classtimeCachedKey === cacheKey) {
+                    classtimeLoading = false;
+                    return;
+                }
+
+                const response = await fetch(`/time/api/timetable/?academic_year=${encodeURIComponent(academicYear)}&semester=${semester}`);
+                if (!response.ok) {
+                    container.innerHTML = '<div class="classtime-empty">Timetable not available.</div>';
+                    return;
+                }
+
+                const data = await response.json();
+                if (!data.success) {
+                    container.innerHTML = '<div class="classtime-empty">Timetable not available.</div>';
+                    return;
+                }
+
+                renderClasstime(container, subtitleEl, data, academicYear, semester);
+                classtimeLoaded = true;
+                classtimeCachedKey = cacheKey;
+            } catch (error) {
+                console.error('Error loading classtime:', error);
+                container.innerHTML = '<div class="classtime-empty">Timetable not available.</div>';
+            } finally {
+                clearTimeout(timeoutId);
+                classtimeLoading = false;
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const classtimeItem = document.querySelector('.classtime-item');
+            const classtimeTooltip = document.getElementById('classtimeTooltip');
+            if (!classtimeItem || !classtimeTooltip) {
+                return;
+            }
+
+            const showTooltip = () => {
+                classtimeTooltip.style.display = 'block';
+                const trigger = classtimeItem.querySelector('#classtimeLink') || classtimeItem;
+                const rect = trigger.getBoundingClientRect();
+                const tooltipWidth = classtimeTooltip.offsetWidth || 520;
+                const maxLeft = Math.max(12, window.innerWidth - tooltipWidth - 12);
+                const left = Math.min(rect.left, maxLeft);
+                classtimeTooltip.style.top = `${rect.bottom + 8}px`;
+                classtimeTooltip.style.left = `${left}px`;
+                loadClasstimePreview();
+            };
+            const hideTooltip = () => {
+                classtimeTooltip.style.display = 'none';
+            };
+
+            classtimeItem.addEventListener('mouseenter', showTooltip);
+            classtimeItem.addEventListener('mouseleave', hideTooltip);
+            classtimeItem.addEventListener('focusin', showTooltip);
+            classtimeItem.addEventListener('focusout', hideTooltip);
+        });
+
+        document.addEventListener('DOMContentLoaded', function() {
+            document.querySelectorAll('.academic-config-tab-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    if (btn.disabled) {
+                        return;
+                    }
+                    const tab = btn.dataset.tab;
+                    if (tab && typeof switchAcademicConfigTab === 'function') {
+                        switchAcademicConfigTab(tab);
+                    }
+                });
+            });
+        });
+
+        window.loadClasstimePreview = loadClasstimePreview;
 
         // Verify LandingData is loaded after scripts
         (function() {

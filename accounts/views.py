@@ -126,23 +126,23 @@ def accounts_dashboard(request):
     current_academic_year = college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
     current_semester = college.current_semester or 1
     
-    # Get active students in current semester
-    # Students are considered active if they have enrollments in the current academic year and semester
-    active_students_in_semester = Student.objects.filter(
+    # Get active students signed into current semester
+    active_students_qs = Student.objects.filter(
         college=college,
         status='active',
-        enrollments__academic_year=current_academic_year,
-        enrollments__semester=current_semester
-    ).distinct().count()
+        semester_signins__academic_year=current_academic_year,
+        semester_signins__semester=current_semester
+    ).distinct()
+    active_students_in_semester = active_students_qs.count()
     
-    # Get all active students (for overall stats)
-    total_active_students = Student.objects.filter(college=college, status='active').count()
+    # Overall active students for analysis (signed into current semester)
+    total_active_students = active_students_in_semester
     
     # Calculate total expected fees and outstanding using automatic calculation
-    students = Student.objects.filter(college=college, status='active').select_related('course')
+    students = active_students_qs.select_related('course')
     total_expected = Decimal('0.00')
     total_paid_amount = Payment.objects.filter(
-        student__college=college
+        student__in=active_students_qs
     ).aggregate(total=Sum('amount_paid'))['total'] or Decimal('0.00')
     total_outstanding = Decimal('0.00')
     
@@ -170,7 +170,7 @@ def accounts_dashboard(request):
     
     # Get payments for current semester
     current_semester_payments = Payment.objects.filter(
-        student__college=college,
+        student__in=active_students_qs,
         semester_number=current_semester,
         academic_year=current_academic_year
     )
@@ -199,7 +199,7 @@ def accounts_dashboard(request):
     max_semesters = college.semesters_per_year or 2
     for sem in range(1, max_semesters + 1):
         sem_payments = Payment.objects.filter(
-            student__college=college,
+            student__in=active_students_qs,
             semester_number=sem,
             academic_year=current_academic_year
         ).aggregate(total=Sum('amount_paid'))['total'] or Decimal('0.00')
@@ -210,7 +210,7 @@ def accounts_dashboard(request):
             'semester': sem,
             'amount': float(sem_payments),
             'count': Payment.objects.filter(
-                student__college=college,
+                student__in=active_students_qs,
                 semester_number=sem,
                 academic_year=current_academic_year
             ).count()
@@ -221,7 +221,7 @@ def accounts_dashboard(request):
     growth_percentage = 0
     if current_semester > 1:
         previous_semester_paid = Payment.objects.filter(
-            student__college=college,
+            student__in=active_students_qs,
             semester_number=current_semester - 1,
             academic_year=current_academic_year
         ).aggregate(total=Sum('amount_paid'))['total'] or Decimal('0.00')
@@ -255,7 +255,7 @@ def accounts_dashboard(request):
         month_start = six_months_ago + timedelta(days=30 * i)
         month_end = month_start + timedelta(days=30)
         month_payments = Payment.objects.filter(
-            student__college=college,
+            student__in=active_students_qs,
             date_paid__gte=month_start,
             date_paid__lt=month_end
         ).aggregate(total=Sum('amount_paid'))['total'] or Decimal('0.00')
@@ -264,7 +264,7 @@ def accounts_dashboard(request):
     
     # Payment method breakdown
     payment_methods = Payment.objects.filter(
-        student__college=college
+        student__in=active_students_qs
     ).values('payment_method').annotate(
         total=Sum('amount_paid'),
         count=Count('id')
@@ -284,7 +284,7 @@ def accounts_dashboard(request):
     
     # Recent payments
     recent_payments = Payment.objects.filter(
-        student__college=college
+        student__in=active_students_qs
     ).order_by('-date_paid')[:10]
     
     context = {

@@ -16,6 +16,7 @@ import json
 import time
 import random
 import re
+from collections import defaultdict
 from .models import (
     College, CustomUser, GlobalCourse, GlobalUnit, GlobalCourseUnit,
     CollegeCourse, CollegeUnit, CollegeCourseUnit, Student, Enrollment, Result,
@@ -750,30 +751,37 @@ def director_dashboard(request):
     current_academic_year = selected_campus.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
     current_semester = selected_campus.current_semester or 1
     
+    # Active students signed into current semester (analysis scope)
+    active_students_qs = Student.objects.filter(
+        college__in=colleges_to_query,
+        status='active',
+        semester_signins__academic_year=current_academic_year,
+        semester_signins__semester=current_semester
+    ).distinct()
+    
     # Calculate analytics for Principal tab (Academic Overview)
     principal_analytics = {
-        'total_students': Student.objects.filter(college__in=colleges_to_query).count(),
-        'active_students': Student.objects.filter(college__in=colleges_to_query, status='active').count(),
+        'total_students': active_students_qs.count(),
+        'active_students': active_students_qs.count(),
         'total_courses': CollegeCourse.objects.filter(college__in=colleges_to_query).count(),
         'total_units': CollegeUnit.objects.filter(college__in=colleges_to_query).count(),
         'total_lecturers': CustomUser.objects.filter(college__in=colleges_to_query, role='lecturer').count(),
-        'total_enrollments': Enrollment.objects.filter(student__college__in=colleges_to_query).count(),
-        'completed_results': Result.objects.filter(enrollment__student__college__in=colleges_to_query).count(),
+        'total_enrollments': Enrollment.objects.filter(student__in=active_students_qs).count(),
+        'completed_results': Result.objects.filter(enrollment__student__in=active_students_qs).count(),
     }
     
     # Calculate analytics for Registrar tab (Student Management)
     registrar_analytics = {
-        'total_students': Student.objects.filter(college__in=colleges_to_query).count(),
-        'active_students': Student.objects.filter(college__in=colleges_to_query, status='active').count(),
-        'suspended_students': Student.objects.filter(college__in=colleges_to_query, status='suspended').count(),
-        'deferred_students': Student.objects.filter(college__in=colleges_to_query, status='deferred').count(),
-        'graduated_students': Student.objects.filter(college__in=colleges_to_query, status='graduated').count(),
-        'new_students_this_month': Student.objects.filter(
-            college__in=colleges_to_query,
+        'total_students': active_students_qs.count(),
+        'active_students': active_students_qs.count(),
+        'suspended_students': 0,
+        'deferred_students': 0,
+        'graduated_students': 0,
+        'new_students_this_month': active_students_qs.filter(
             created_at__gte=timezone.now().replace(day=1)
         ).count(),
         'enrollments_this_semester': Enrollment.objects.filter(
-            student__college__in=colleges_to_query,
+            student__in=active_students_qs,
             academic_year=current_academic_year,
             semester=current_semester
         ).count(),
@@ -781,21 +789,16 @@ def director_dashboard(request):
     
     # Calculate comprehensive accounts analytics (from accounts_dashboard)
     # Get active students in current semester
-    active_students_in_semester = Student.objects.filter(
-        college__in=colleges_to_query,
-        status='active',
-        enrollments__academic_year=current_academic_year,
-        enrollments__semester=current_semester
-    ).distinct().count()
+    active_students_in_semester = active_students_qs.count()
     
     # Get all active students (for overall stats)
-    total_active_students = Student.objects.filter(college__in=colleges_to_query, status='active').count()
+    total_active_students = active_students_qs.count()
     
     # Calculate total expected fees and outstanding using automatic calculation
-    students = Student.objects.filter(college__in=colleges_to_query, status='active').select_related('course')
+    students = active_students_qs.select_related('course')
     total_expected = Decimal('0.00')
     total_paid_amount = Payment.objects.filter(
-        student__college__in=colleges_to_query
+        student__in=active_students_qs
     ).aggregate(total=Sum('amount_paid'))['total'] or Decimal('0.00')
     total_outstanding = Decimal('0.00')
     
@@ -823,7 +826,7 @@ def director_dashboard(request):
     
     # Get payments for current semester
     current_semester_payments = Payment.objects.filter(
-        student__college__in=colleges_to_query,
+        student__in=active_students_qs,
         semester_number=current_semester,
         academic_year=current_academic_year
     )
@@ -852,7 +855,7 @@ def director_dashboard(request):
     max_semesters = selected_campus.semesters_per_year or 2
     for sem in range(1, max_semesters + 1):
         sem_payments = Payment.objects.filter(
-            student__college__in=colleges_to_query,
+            student__in=active_students_qs,
             semester_number=sem,
             academic_year=current_academic_year
         ).aggregate(total=Sum('amount_paid'))['total'] or Decimal('0.00')
@@ -863,7 +866,7 @@ def director_dashboard(request):
             'semester': sem,
             'amount': float(sem_payments),
             'count': Payment.objects.filter(
-                student__college__in=colleges_to_query,
+                student__in=active_students_qs,
                 semester_number=sem,
                 academic_year=current_academic_year
             ).count()
@@ -874,7 +877,7 @@ def director_dashboard(request):
     growth_percentage = 0
     if current_semester > 1:
         previous_semester_paid = Payment.objects.filter(
-            student__college__in=colleges_to_query,
+            student__in=active_students_qs,
             semester_number=current_semester - 1,
             academic_year=current_academic_year
         ).aggregate(total=Sum('amount_paid'))['total'] or Decimal('0.00')
@@ -905,7 +908,7 @@ def director_dashboard(request):
         month_start = six_months_ago + timedelta(days=30 * i)
         month_end = month_start + timedelta(days=30)
         month_payments = Payment.objects.filter(
-            student__college__in=colleges_to_query,
+            student__in=active_students_qs,
             date_paid__gte=month_start,
             date_paid__lt=month_end
         ).aggregate(total=Sum('amount_paid'))['total'] or Decimal('0.00')
@@ -914,7 +917,7 @@ def director_dashboard(request):
     
     # Payment method breakdown
     payment_methods = Payment.objects.filter(
-        student__college__in=colleges_to_query
+        student__in=active_students_qs
     ).values('payment_method').annotate(
         total=Sum('amount_paid'),
         count=Count('id')
@@ -934,7 +937,7 @@ def director_dashboard(request):
     
     # Recent payments
     recent_payments = Payment.objects.filter(
-        student__college__in=colleges_to_query
+        student__in=active_students_qs
     ).order_by('-date_paid')[:10]
     
     # Accounts analytics for Accountant tab (Financial Overview)
@@ -945,10 +948,10 @@ def director_dashboard(request):
         'collection_rate': collection_progress,
         'active_students': total_active_students,
         'payments_this_month': Payment.objects.filter(
-            student__college__in=colleges_to_query,
+            student__in=active_students_qs,
             date_paid__gte=timezone.now().replace(day=1)
         ).aggregate(total=Sum('amount_paid'))['total'] or Decimal('0.00'),
-        'total_payments_count': Payment.objects.filter(student__college__in=colleges_to_query).count(),
+        'total_payments_count': Payment.objects.filter(student__in=active_students_qs).count(),
     }
     
     # Get accounts data for other tabs
@@ -1517,7 +1520,27 @@ def student_create(request):
         if form.is_valid():
             student = form.save(commit=False)
             student.college = college
+            student.year_of_study = 1
+            student.current_semester = 1
             student.save()
+            
+            # Auto sign-in new student to Year 1, Semester 1
+            academic_year = college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
+            signin = StudentSemesterSignIn.objects.create(
+                student=student,
+                academic_year=academic_year,
+                semester=1,
+                year_of_study_at_signin=1,
+                semester_of_study_at_signin=1,
+                next_year_of_study=1,
+                next_semester=1,
+                is_processed=True,
+                processed_at=timezone.now()
+            )
+            student.last_signin_date = signin.signed_in_at
+            student.last_signin_academic_year = academic_year
+            student.save(update_fields=['last_signin_date', 'last_signin_academic_year'])
+            
             messages.success(request, f'Student {student.admission_number} registered successfully.')
             return redirect('student_list')
     else:
@@ -2007,11 +2030,35 @@ def convert_timeapp_to_display_format(timeapp_timetable, student_course, student
     days = timeapp_timetable.days or []
     time_slots = timeapp_timetable.time_slots or []
     
-    # Filter entries relevant to student's course
+    # Filter entries relevant to student's course AND eligible semesters only (course_units-based period)
     # A unit is relevant if:
     # 1. The unit's course_code matches student's course code, OR
     # 2. The unit is in the courses list and one of them matches student's course
     student_course_code = student_course.code if student_course else None
+    eligible_periods = {(student_year, student_semester)}
+    if student_semester and student_semester > 1:
+        eligible_periods.add((student_year, student_semester - 1))
+
+    # Build course_units period lookup by unit code for this student's course
+    unit_code_periods = defaultdict(set)
+    if student_course:
+        unit_codes = set()
+        for day_entries in timetable_data.values():
+            for slot_entries in day_entries.values():
+                for entry in slot_entries:
+                    unit_code = entry.get('unit_code')
+                    if unit_code:
+                        unit_codes.add(unit_code)
+        if unit_codes:
+            course_units = CollegeCourseUnit.objects.filter(
+                college=student_course.college,
+                course=student_course,
+                unit__code__in=unit_codes
+            ).select_related('unit')
+            for course_unit in course_units:
+                unit_code_periods[course_unit.unit.code].add(
+                    (course_unit.year_of_study, course_unit.semester)
+                )
     
     filtered_entries = {}
     all_days = []
@@ -2058,7 +2105,28 @@ def convert_timeapp_to_display_format(timeapp_timetable, student_course, student
                             break
                 
                 if is_relevant:
-                    relevant_entries.append(entry)
+                    unit_code = entry.get('unit_code')
+                    resolved_period = None
+
+                    if unit_code in unit_code_periods:
+                        for period in sorted(unit_code_periods[unit_code]):
+                            if period in eligible_periods:
+                                resolved_period = period
+                                break
+                        if not resolved_period:
+                            continue
+                    else:
+                        entry_year = entry.get('year_of_study')
+                        entry_semester = entry.get('semester')
+                        # Enforce: current semester + at most one previous; never future semesters
+                        if (entry_year, entry_semester) not in eligible_periods:
+                            continue
+                        resolved_period = (entry_year, entry_semester)
+
+                    entry_with_period = dict(entry)
+                    entry_with_period['_resolved_year'] = resolved_period[0]
+                    entry_with_period['_resolved_semester'] = resolved_period[1]
+                    relevant_entries.append(entry_with_period)
             
             if relevant_entries:
                 if day not in filtered_entries:
@@ -2084,28 +2152,38 @@ def convert_timeapp_to_display_format(timeapp_timetable, student_course, student
         for day in days:
             if day in filtered_entries and time_key in filtered_entries[day]:
                 entries = filtered_entries[day][time_key]
-                # Convert to template format - use first entry (should only be one per slot for student's course)
                 if entries:
-                    entry = entries[0]
-                    # Create simple objects for template
-                    class SimpleLecturer:
-                        def get_full_name(self):
-                            return entry.get('teacher_name', 'TBA')
-                    
-                    class SimpleClassroom:
-                        def __init__(self, name):
-                            self.name = name
-                    
-                    class SimpleUnit:
-                        def __init__(self, code, name):
-                            self.code = code
-                            self.name = name
-                    
-                    day_entries.append({
-                        'unit': SimpleUnit(entry.get('unit_code', ''), entry.get('unit_name', '')),
-                        'lecturer': SimpleLecturer(),
-                        'classroom': SimpleClassroom(entry.get('classroom_name', 'TBA'))
-                    })
+                    # Convert all entries for this slot (if any)
+                    slot_items = []
+                    for entry in entries:
+                        resolved_year = entry.get('_resolved_year', entry.get('year_of_study'))
+                        resolved_semester = entry.get('_resolved_semester', entry.get('semester'))
+                        class SimpleLecturer:
+                            def get_full_name(self):
+                                return entry.get('teacher_name', 'TBA')
+
+                        class SimpleClassroom:
+                            def __init__(self, name):
+                                self.name = name
+
+                        class SimpleUnit:
+                            def __init__(self, code, name, year_of_study=None, semester=None):
+                                self.code = code
+                                self.name = name
+                                self.year_of_study = year_of_study
+                                self.semester = semester
+
+                        slot_items.append({
+                            'unit': SimpleUnit(
+                                entry.get('unit_code', ''),
+                                entry.get('unit_name', ''),
+                                resolved_year,
+                                resolved_semester
+                            ),
+                            'lecturer': SimpleLecturer(),
+                            'classroom': SimpleClassroom(entry.get('classroom_name', 'TBA'))
+                        })
+                    day_entries.append(slot_items)
                 else:
                     day_entries.append(None)
             else:

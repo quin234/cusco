@@ -12,8 +12,6 @@
         {% if active_timetable and timetable_data %}
         <div style="margin-bottom: 16px;">
             <p><strong>Course:</strong> {{ student.course.name }}</p>
-            <p><strong>Academic Year:</strong> {{ active_timetable.academic_year }}</p>
-            <p><strong>Semester:</strong> {{ active_timetable.semester }}</p>
         </div>
         
         <div class="table-responsive">
@@ -35,12 +33,21 @@
                         {% for entry in row.day_entries %}
                         <td class="timetable-cell">
                             {% if entry %}
-                            <div class="timetable-entry">
-                                <strong>{{ entry.unit.code }}</strong><br>
-                                {{ entry.unit.name }}<br>
-                                <small><i class="fas fa-user"></i> {{ entry.lecturer.get_full_name|default:"TBA" }}</small><br>
-                                <small><i class="fas fa-door-open"></i> {{ entry.classroom.name|default:"TBA" }}</small>
-                            </div>
+                                {% if entry.0 %}
+                                    {% for item in entry %}
+                                    <div class="timetable-entry" style="margin-bottom: 6px;">
+                                        <strong>{{ item.unit.code }}</strong><br>
+                                        <small><i class="fas fa-door-open"></i> {{ item.classroom.name|default:"TBA" }}</small><br>
+                                        <small>Year {{ item.unit.year_of_study|default:"" }} • Semester {{ item.unit.semester|default:"" }}</small>
+                                    </div>
+                                    {% endfor %}
+                                {% else %}
+                                    <div class="timetable-entry">
+                                        <strong>{{ entry.unit.code }}</strong><br>
+                                        <small><i class="fas fa-door-open"></i> {{ entry.classroom.name|default:"TBA" }}</small><br>
+                                        <small>Year {{ entry.unit.year_of_study|default:"" }} • Semester {{ entry.unit.semester|default:"" }}</small>
+                                    </div>
+                                {% endif %}
                             {% endif %}
                         </td>
                         {% endfor %}

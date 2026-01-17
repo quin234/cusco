@@ -306,6 +306,63 @@
             color: white;
         }
 
+        .print-dropdown {
+            position: relative;
+        }
+
+        .print-dropdown-btn {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            background: var(--bg-card-hover);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+            transition: all 0.2s;
+        }
+
+        .print-dropdown-btn:hover {
+            background: var(--border-color);
+        }
+
+        .print-dropdown-menu {
+            position: absolute;
+            top: 100%;
+            right: 0;
+            margin-top: 4px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            min-width: 220px;
+            display: none;
+            z-index: 1001;
+        }
+
+        .print-dropdown-menu.show {
+            display: block;
+        }
+
+        .print-dropdown-item {
+            padding: 10px 16px;
+            cursor: pointer;
+            font-size: 14px;
+            color: var(--text-primary);
+            transition: background 0.2s;
+        }
+
+        .print-dropdown-item:hover {
+            background: var(--bg-card-hover);
+        }
+
+        .print-only {
+            display: none;
+        }
+
         .nav-buttons {
             display: flex;
             align-items: center;
@@ -1316,6 +1373,134 @@
             cursor: pointer;
             font-size: 11px;
         }
+
+        @page {
+            size: A4 landscape;
+            margin: 10mm;
+        }
+
+        @media print {
+            body {
+                background: #ffffff;
+                color: #000000;
+                overflow: visible;
+                height: auto;
+            }
+
+            .time-navbar,
+            .toast-container,
+            .failed-units-container,
+            .inline-panels-container,
+            .settings-modal,
+            .time-container {
+                display: none !important;
+            }
+
+            .print-only {
+                display: block;
+            }
+
+            .print-title {
+                font-size: 18px;
+                font-weight: 700;
+                text-transform: uppercase;
+                letter-spacing: 0.5px;
+                margin-bottom: 4px;
+            }
+
+            .print-subtitle {
+                font-size: 12px;
+                color: #374151;
+                margin-bottom: 16px;
+            }
+
+            .print-teacher-group {
+                margin-bottom: 18px;
+                padding-bottom: 12px;
+                border-bottom: 1px solid #111827;
+                page-break-inside: avoid;
+            }
+
+            .print-teacher-name {
+                font-size: 14px;
+                font-weight: 600;
+                margin-bottom: 6px;
+            }
+
+            .print-table {
+                width: 100%;
+                border-collapse: collapse;
+                table-layout: fixed;
+                font-size: 10px;
+            }
+
+            .print-table th,
+            .print-table td {
+                border: 1px solid #111827;
+                padding: 4px 6px;
+                vertical-align: top;
+                word-wrap: break-word;
+            }
+
+            .print-table th {
+                background: #f3f4f6;
+                font-weight: 600;
+            }
+
+            .print-cell-item {
+                margin-bottom: 4px;
+            }
+
+            .print-cell-item:last-child {
+                margin-bottom: 0;
+            }
+            .time-container {
+                position: static;
+                top: auto;
+                left: auto;
+                right: auto;
+                bottom: auto;
+                overflow: visible;
+                height: auto;
+            }
+
+            .timetable-container {
+                padding: 0;
+                overflow: visible;
+            }
+
+            .timetable-grid-wrapper {
+                overflow: visible;
+                background: transparent;
+                border: none;
+            }
+
+            .timetable-grid {
+                width: 100%;
+                table-layout: fixed;
+                font-size: 10px;
+            }
+
+            .timetable-grid th,
+            .timetable-grid td {
+                background: #ffffff;
+                color: #000000;
+                border: 1px solid #000000;
+                padding: 4px;
+            }
+
+            .timetable-grid th {
+                background: #f3f4f6;
+            }
+
+            .timetable-cell {
+                min-height: auto;
+            }
+
+            .cell-tooltip {
+                display: none !important;
+            }
+        }
     </style>
 </head>
 <body>
@@ -1339,8 +1524,8 @@
 
             <!-- Navigation Buttons -->
             <div class="nav-buttons">
-                <button class="nav-btn" data-panel="courses">Courses</button>
-                <button class="nav-btn" data-panel="units">Units</button>
+                <!-- <button class="nav-btn" data-panel="courses">Courses</button> -->
+                <!-- <button class="nav-btn" data-panel="units">Units</button> -->
                 <div class="required-btn-wrapper">
                     <button class="nav-btn required-btn" id="requiredBtn">REQUIRED</button>
                     <div class="required-panel" id="requiredPanel" style="display: none;">
@@ -1364,7 +1549,7 @@
                     </div>
                 </div>
                 <button class="nav-btn">Classrooms</button>
-                <button class="nav-btn" data-panel="teachers">Teachers</button>
+                <!-- <button class="nav-btn" data-panel="teachers">Teachers</button> -->
                 <button class="nav-btn">Times</button>
             </div>
             
@@ -1403,6 +1588,19 @@
         </div>
 
         <div class="time-navbar-right">
+            <!-- Print Dropdown -->
+            <div class="print-dropdown">
+                <button class="print-dropdown-btn" id="printDropdownBtn">
+                    <i class="fas fa-print"></i>
+                    <span>PRINT</span>
+                    <i class="fas fa-chevron-down"></i>
+                </button>
+                <div class="print-dropdown-menu" id="printDropdownMenu">
+                    <div class="print-dropdown-item" data-print="teacher">Per Teacher (A4)</div>
+                    <div class="print-dropdown-item" data-print="general">General/Full Timetable (A4)</div>
+                </div>
+            </div>
+
             <!-- Settings Button (Gear Icon) -->
             <button class="settings-btn" id="settingsBtn" title="Settings">
                 <i class="fas fa-cog"></i>
@@ -1451,6 +1649,9 @@
             {% endif %}
         </div>
     </nav>
+
+    <!-- Print-only container -->
+    <div class="print-only" id="printContainer" aria-hidden="true"></div>
 
     <!-- Main Container -->
     <div class="time-container">
@@ -1558,6 +1759,7 @@
             publish: '{{ api_publish_url }}',
             required: '{{ api_required_url }}'
         };
+        const collegeSlug = '{{ college_slug|escapejs }}';
 
         // Store generated timetable data - MUST BE DECLARED BEFORE FUNCTIONS THAT USE IT
         let generatedTimetable = null;
@@ -1908,15 +2110,8 @@
                 });
                 const checkData = await checkResponse.json();
                 
-                if (checkData.success && checkData.timetable && Object.keys(checkData.timetable).length > 0) {
-                    // Timetable exists - load it instead of generating
-                    loadTimetableFromBackend(checkData);
-                    // No toast notification - silently load existing timetable
-                    return;
-                }
-                
-                // Check if draft exists - allow regeneration
-                if (checkData.status === 'draft') {
+                // If draft exists, ask for confirmation to regenerate (delete draft then generate immediately)
+                if (checkData.status === 'draft' && checkData.timetable_id) {
                     // Draft exists - ask for confirmation to delete and regenerate
                     showConfirmationToast(
                         `A draft timetable exists for ${selectedYear} Semester ${selectedSemester}. Delete the draft and generate a fresh timetable?`,
@@ -1943,7 +2138,7 @@
                                     // Clear current state
                                     clearTimetable();
                                     // Now generate fresh timetable
-                                    await generateTimetable(selectedYear, selectedSemester, false);
+                                    await generateTimetable(selectedYear, selectedSemester, true);
                                 } else {
                                     showToast(`Error deleting draft: ${deleteData.error || 'Unknown error'}`, 'error');
                                 }
@@ -1955,6 +2150,14 @@
                             // User cancelled
                         }
                     );
+                    return;
+                }
+
+                if (checkData.success && checkData.timetable && Object.keys(checkData.timetable).length > 0) {
+                    // Timetable exists (published or already-created) - load it instead of generating
+                    loadTimetableFromBackend(checkData);
+                    // No toast notification - silently load existing timetable
+                    return;
                 } else {
                     // No timetable exists - show confirmation before creating
                     showConfirmationToast(
@@ -2015,11 +2218,11 @@
                 } else {
                     // Only show error if generation completely fails (not for individual unit failures)
                     // Individual unit failures are shown in the Failed Units section
-                    console.error('Timetable generation error:', data.error);
+                    const errorMessage = data.error || 'Failed to generate timetable';
+                    showToast('error', errorMessage);
                 }
             } catch (error) {
-                // Only log errors - no toast notifications
-                console.error('Timetable generation exception:', error);
+                showToast('error', `Error: ${error.message || 'Failed to generate timetable'}`);
             } finally {
                 generateBtn.disabled = false;
                 generateBtn.innerHTML = '<i class="fas fa-plus"></i> <span>GENERATE NEW</span>';
@@ -2140,6 +2343,8 @@
         const viewDropdownBtn = document.getElementById('viewDropdownBtn');
         const viewDropdownMenu = document.getElementById('viewDropdownMenu');
         const viewDropdownText = document.getElementById('viewDropdownText');
+        const printDropdownBtn = document.getElementById('printDropdownBtn');
+        const printDropdownMenu = document.getElementById('printDropdownMenu');
 
         viewDropdownBtn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -2148,6 +2353,7 @@
 
         document.addEventListener('click', () => {
             viewDropdownMenu.classList.remove('show');
+            printDropdownMenu.classList.remove('show');
         });
 
         // View Selection
@@ -2169,6 +2375,205 @@
                 viewDropdownMenu.classList.remove('show');
             });
         });
+
+        // Print Dropdown Toggle
+        printDropdownBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            printDropdownMenu.classList.toggle('show');
+        });
+
+        document.querySelectorAll('.print-dropdown-item').forEach(item => {
+            item.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const mode = item.dataset.print;
+                printDropdownMenu.classList.remove('show');
+                handlePrintRequest(mode);
+            });
+        });
+
+        function handlePrintRequest(mode) {
+            buildPrintContent(mode);
+            setTimeout(() => {
+                window.print();
+            }, 150);
+        }
+
+        function buildPrintContent(mode) {
+            const container = document.getElementById('printContainer');
+            if (!container) {
+                return;
+            }
+
+            container.innerHTML = '';
+
+            const title = document.createElement('div');
+            title.className = 'print-title';
+            title.textContent = collegeSlug || 'Timetable';
+
+            const subtitle = document.createElement('div');
+            subtitle.className = 'print-subtitle';
+            subtitle.textContent = `${currentAcademicYear} • Semester ${currentSemester}`;
+
+            container.appendChild(title);
+            container.appendChild(subtitle);
+
+            if (!generatedTimetable) {
+                const empty = document.createElement('div');
+                empty.textContent = 'No timetable available to print.';
+                container.appendChild(empty);
+                return;
+            }
+
+            if (mode === 'general') {
+                buildGeneralPrint(container);
+            } else {
+                buildTeacherPrint(container);
+            }
+        }
+
+        function buildTeacherPrint(container) {
+            const currentDays = daysList.length > 0 ? daysList : days;
+            const currentTimeSlots = getTimeSlots();
+            const teacherMap = new Map();
+
+            currentDays.forEach(day => {
+                const dayData = generatedTimetable[day] || {};
+                currentTimeSlots.forEach(time => {
+                    const slotEntries = dayData[time] || [];
+                    slotEntries.forEach(entry => {
+                        const teacherKey = entry.teacher_username || entry.teacher_name || 'Unknown';
+                        const teacherName = entry.teacher_name || entry.teacher_username || 'Unknown';
+                        if (!teacherMap.has(teacherKey)) {
+                            teacherMap.set(teacherKey, {
+                                name: teacherName,
+                                schedule: {}
+                            });
+                        }
+                        const teacherData = teacherMap.get(teacherKey);
+                        if (!teacherData.schedule[day]) {
+                            teacherData.schedule[day] = {};
+                        }
+                        if (!teacherData.schedule[day][time]) {
+                            teacherData.schedule[day][time] = [];
+                        }
+                        teacherData.schedule[day][time].push({
+                            unitCode: entry.unit_code,
+                            unitName: entry.unit_name,
+                            courseCodes: (entry.courses || []).map(c => c.course_code).filter(Boolean),
+                            classroomName: entry.classroom_name || ''
+                        });
+                    });
+                });
+            });
+
+            const teacherEntries = Array.from(teacherMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+
+            teacherEntries.forEach(teacher => {
+                const group = document.createElement('div');
+                group.className = 'print-teacher-group';
+
+                const heading = document.createElement('div');
+                heading.className = 'print-teacher-name';
+                heading.textContent = teacher.name;
+                group.appendChild(heading);
+
+                const table = document.createElement('table');
+                table.className = 'print-table';
+
+                const thead = document.createElement('thead');
+                const headRow = document.createElement('tr');
+                const dayHeader = document.createElement('th');
+                dayHeader.textContent = 'Day';
+                headRow.appendChild(dayHeader);
+                currentTimeSlots.forEach(time => {
+                    const th = document.createElement('th');
+                    th.textContent = time;
+                    headRow.appendChild(th);
+                });
+                thead.appendChild(headRow);
+                table.appendChild(thead);
+
+                const tbody = document.createElement('tbody');
+                currentDays.forEach(day => {
+                    const row = document.createElement('tr');
+                    const dayCell = document.createElement('th');
+                    dayCell.textContent = day;
+                    row.appendChild(dayCell);
+
+                    currentTimeSlots.forEach(time => {
+                        const cell = document.createElement('td');
+                        const items = (teacher.schedule[day] && teacher.schedule[day][time]) || [];
+                        items.forEach(item => {
+                            const line = document.createElement('div');
+                            line.className = 'print-cell-item';
+                            const courses = item.courseCodes.length > 0 ? ` (${item.courseCodes.join(', ')})` : '';
+                            const classroom = item.classroomName ? ` • ${item.classroomName}` : '';
+                            line.textContent = `${item.unitCode}${courses}${classroom}`;
+                            cell.appendChild(line);
+                        });
+                        row.appendChild(cell);
+                    });
+                    tbody.appendChild(row);
+                });
+                table.appendChild(tbody);
+                group.appendChild(table);
+                container.appendChild(group);
+            });
+        }
+
+        function buildGeneralPrint(container) {
+            const currentDays = daysList.length > 0 ? daysList : days;
+            const currentTimeSlots = getTimeSlots();
+            const classroomNames = classroomsList.length > 0 ? classroomsList.map(c => c.name) : [];
+
+            if (classroomNames.length === 0) {
+                const empty = document.createElement('div');
+                empty.textContent = 'No classrooms configured for general timetable.';
+                container.appendChild(empty);
+                return;
+            }
+
+            const table = document.createElement('table');
+            table.className = 'print-table';
+
+            const thead = document.createElement('thead');
+            const headerRow = document.createElement('tr');
+            const timeHeader = document.createElement('th');
+            timeHeader.textContent = 'Time';
+            headerRow.appendChild(timeHeader);
+            currentDays.forEach(day => {
+                const th = document.createElement('th');
+                th.textContent = day;
+                headerRow.appendChild(th);
+            });
+            thead.appendChild(headerRow);
+            table.appendChild(thead);
+
+            const tbody = document.createElement('tbody');
+            currentTimeSlots.forEach(time => {
+                const row = document.createElement('tr');
+                const timeLabel = document.createElement('th');
+                timeLabel.textContent = time;
+                row.appendChild(timeLabel);
+
+                currentDays.forEach(day => {
+                    const cell = document.createElement('td');
+                    const slotEntries = (generatedTimetable[day] && generatedTimetable[day][time]) || [];
+                    slotEntries.forEach(entry => {
+                        const line = document.createElement('div');
+                        line.className = 'print-cell-item';
+                        const classroom = entry.classroom_name || 'Unassigned';
+                        line.textContent = `${classroom} • ${entry.unit_code}`;
+                        cell.appendChild(line);
+                    });
+                    row.appendChild(cell);
+                });
+
+                tbody.appendChild(row);
+            });
+            table.appendChild(tbody);
+            container.appendChild(table);
+        }
 
         // Update Timetable Grid Headers
         function updateTimetableHeaders() {
@@ -2356,6 +2761,7 @@
                                             unit_name: entry.unit_name,
                                             unit_code: entry.unit_code,
                                             teacher_username: entry.teacher_username || entry.teacher_name,
+                                            year_of_study: entry.year_of_study,
                                             semester: entry.semester,
                                             course_codes: new Set()
                                         };
@@ -2387,6 +2793,7 @@
                                         <div style="margin-bottom: 4px;"><span class="tooltip-label">Unit:</span> ${unitInfo.unit_name || unitInfo.unit_code || 'N/A'}</div>
                                         <div style="margin-bottom: 4px;"><span class="tooltip-label">Course Code:</span> ${courseCodesList || 'N/A'}</div>
                                         <div style="margin-bottom: 4px;"><span class="tooltip-label">Lecturer:</span> ${unitInfo.teacher_username || 'N/A'}</div>
+                                        <div style="margin-bottom: 4px;"><span class="tooltip-label">Year of Study:</span> ${unitInfo.year_of_study || 'N/A'}</div>
                                         <div><span class="tooltip-label">Semester:</span> ${unitInfo.semester || 'N/A'}</div>
                                     `;
                                     tooltip.appendChild(tooltipItem);
@@ -3701,6 +4108,33 @@
                     requiredPanelBody.innerHTML = '<div class="empty-state">No students found for the selected academic year.</div>';
                     return;
                 }
+
+                // Aggregate students by (course_code, year_of_study, semester) so we can show totals per course-period
+                const coursePeriodMap = new Map();
+                data.students.forEach(student => {
+                    const courseCode = student.course_code || 'N/A';
+                    const yearOfStudy = student.year_of_study || 0;
+                    const semester = student.semester || 0;
+                    const yearSemester = student.year_semester || 'N/A';
+                    const key = `${courseCode}||${yearOfStudy}||${semester}`;
+
+                    if (!coursePeriodMap.has(key)) {
+                        coursePeriodMap.set(key, {
+                            course_code: courseCode,
+                            year_of_study: yearOfStudy,
+                            semester: semester,
+                            year_semester: yearSemester,
+                            student_count: 0
+                        });
+                    }
+                    coursePeriodMap.get(key).student_count += 1;
+                });
+
+                const coursePeriods = Array.from(coursePeriodMap.values()).sort((a, b) => {
+                    if (a.course_code !== b.course_code) return a.course_code.localeCompare(b.course_code);
+                    if (a.year_of_study !== b.year_of_study) return a.year_of_study - b.year_of_study;
+                    return a.semester - b.semester;
+                });
                 
                 let summaryHTML = `
                     <div class="panel-summary">
@@ -3721,16 +4155,18 @@
                             <tr>
                                 <th>Course Code</th>
                                 <th>Year & Semester</th>
+                                <th>Student Count</th>
                             </tr>
                         </thead>
                         <tbody>
                 `;
                 
-                data.students.forEach(student => {
+                coursePeriods.forEach(row => {
                     tableHTML += `
                         <tr>
-                            <td>${student.course_code || 'N/A'}</td>
-                            <td>${student.year_semester || 'N/A'}</td>
+                            <td>${row.course_code || 'N/A'}</td>
+                            <td>${row.year_semester || 'N/A'}</td>
+                            <td>${row.student_count || 0}</td>
                         </tr>
                     `;
                 });
@@ -3821,6 +4257,10 @@
                 let summaryHTML = `
                     <div class="panel-summary">
                         <div class="panel-summary-item">
+                            <span class="panel-summary-label">Total Students:</span>
+                            <span>${data.total_students || 0}</span>
+                        </div>
+                        <div class="panel-summary-item">
                             <span class="panel-summary-label">Total Units (Filtered):</span>
                             <span>${data.total_units_filtered || 0}</span>
                         </div>
@@ -3836,6 +4276,7 @@
                         <thead>
                             <tr>
                                 <th>Unit Code</th>
+                                <th>Course Code</th>
                                 <th>Year & Semester</th>
                                 <th>Total Students</th>
                             </tr>
@@ -3844,9 +4285,13 @@
                 `;
                 
                 data.units.forEach(unit => {
+                    const courseCodes = Array.isArray(unit.courses) && unit.courses.length > 0
+                        ? unit.courses.join(', ')
+                        : 'N/A';
                     tableHTML += `
                         <tr>
                             <td>${unit.unit_code || 'N/A'}</td>
+                            <td>${courseCodes}</td>
                             <td>${unit.year_semester || 'N/A'}</td>
                             <td>${unit.student_count || 0}</td>
                         </tr>

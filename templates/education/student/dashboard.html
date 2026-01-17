@@ -3442,16 +3442,21 @@
                     html += '<td class="grid-cell" style="border: 1px solid var(--border-color); padding: 4px; min-height: 60px; vertical-align: top; position: relative;">';
                     
                     if (entry) {
-                        const color = getUnitColor(entry.unit_code);
-                        html += `<div class="timetable-slot" 
-                            style="background: ${color}; padding: 6px; margin: 2px 0; border-radius: 4px; font-size: 11px; cursor: default;"
-                            title="${entry.unit_name} - ${entry.course_name} - ${entry.lecturer_name} - ${entry.classroom_name}">
-                            <strong>${entry.unit_code}</strong>
-                            <div style="font-size: 9px; color: var(--text-secondary); margin-top: 2px;">${entry.course_name}</div>
-                            <div style="font-size: 9px; color: var(--text-secondary);">
-                                <i class="fas fa-door-open"></i> ${entry.classroom_name}
-                            </div>
-                        </div>`;
+                        const entries = Array.isArray(entry) ? entry : [entry];
+                        entries.forEach(e => {
+                            const color = getUnitColor(e.unit_code);
+                            html += `<div class="timetable-slot" 
+                                style="background: ${color}; padding: 6px; margin: 2px 0; border-radius: 4px; font-size: 11px; cursor: default;"
+                                title="${e.unit_name} - ${e.classroom_name} - Year ${e.year_of_study || ''} Sem ${e.semester || ''}">
+                                <strong>${e.unit_code}</strong>
+                                <div style="font-size: 9px; color: var(--text-secondary);">
+                                    <i class="fas fa-door-open"></i> ${e.classroom_name}
+                                </div>
+                                <div style="font-size: 9px; color: var(--text-secondary);">
+                                    Year ${e.year_of_study || ''} • Semester ${e.semester || ''}
+                                </div>
+                            </div>`;
+                        });
                     }
                     
                     html += '</td>';

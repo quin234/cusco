@@ -5572,8 +5572,11 @@ def convert_timeapp_to_api_format(timeapp_timetable, student_course, student_yea
     days = timeapp_timetable.days or []
     time_slots = timeapp_timetable.time_slots or []
     
-    # Filter entries relevant to student's course
+    # Filter entries relevant to student's course AND eligible semesters only (course_units-based period)
     student_course_code = student_course.code if student_course else None
+    eligible_periods = {(student_year, student_semester)}
+    if student_semester and student_semester > 1:
+        eligible_periods.add((student_year, student_semester - 1))
     
     # Build days list
     days_list = [{'id': day, 'name': day} for day in days]
@@ -5604,8 +5607,8 @@ def convert_timeapp_to_api_format(timeapp_timetable, student_course, student_yea
             
             slot_entries = day_data[time_key]
             
-            # Filter entries by student's course
-            relevant_entry = None
+            # Filter entries by student's course (may be multiple entries in a slot)
+            relevant_entries = []
             for entry in slot_entries:
                 # Check if entry is relevant to student's course
                 entry_course_code = entry.get('course_code', '')
@@ -5627,16 +5630,22 @@ def convert_timeapp_to_api_format(timeapp_timetable, student_course, student_yea
                             break
                 
                 if is_relevant:
-                    relevant_entry = {
+                    entry_year = entry.get('year_of_study')
+                    entry_semester = entry.get('semester')
+                    # Enforce: current semester + at most one previous; never future semesters
+                    if (entry_year, entry_semester) not in eligible_periods:
+                        continue
+                    relevant_entries.append({
                         'unit_code': entry.get('unit_code', ''),
                         'unit_name': entry.get('unit_name', ''),
-                        'course_name': entry.get('course_name', ''),
                         'lecturer_name': entry.get('teacher_name', 'TBA'),
                         'classroom_name': entry.get('classroom_name', 'TBA'),
-                    }
-                    break  # Use first matching entry
+                        'year_of_study': entry.get('year_of_study'),
+                        'semester': entry.get('semester')
+                    })
             
-            day_entries.append(relevant_entry)
+            # Return all matching entries for this slot (or None)
+            day_entries.append(relevant_entries if relevant_entries else None)
         
         table_rows.append({
             'time_slot_start': start_time,
