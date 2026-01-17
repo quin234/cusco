@@ -4,6 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Time Dashboard - SmartCampus</title>
+    <script>
+        (function() {
+            try {
+                var theme = localStorage.getItem('sc_theme');
+                if (theme === 'light') {
+                    document.documentElement.classList.add('light-mode');
+                }
+            } catch (e) {}
+        })();
+    </script>
     {% load static %}
     <link rel="stylesheet" href="{% static 'css/admin/admin.css' %}">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
@@ -20,6 +30,17 @@
             --border-color: #334155;
             --danger-color: #dc2626;
             --danger-light: #ef4444;
+        }
+
+        html.light-mode,
+        body.light-mode {
+            --bg-primary: #f8fafc;
+            --bg-card: #ffffff;
+            --bg-card-hover: #f1f5f9;
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #64748b;
+            --border-color: #e2e8f0;
         }
 
         * {
@@ -64,6 +85,32 @@
             display: flex;
             align-items: center;
             gap: 12px;
+        }
+
+        .theme-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-secondary);
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 6px 14px rgba(15, 23, 42, 0.18);
+        }
+
+        .theme-toggle:hover {
+            color: var(--text-primary);
+            border-color: var(--primary-light);
+            box-shadow: 0 10px 22px rgba(37, 99, 235, 0.18);
+        }
+
+        .theme-toggle i {
+            font-size: 14px;
         }
 
         .generate-btn {
@@ -117,6 +164,12 @@
             opacity: 0.5;
             cursor: not-allowed;
             background: #6b7280;
+        }
+
+        .is-disabled {
+            opacity: 0.5 !important;
+            cursor: not-allowed !important;
+            pointer-events: none;
         }
 
         .settings-btn {
@@ -1649,9 +1702,10 @@
             </div>
 
             <!-- Navigation Buttons -->
-            <div class="nav-buttons">
+                <div class="nav-buttons">
                 <!-- <button class="nav-btn" data-panel="courses">Courses</button> -->
                 <!-- <button class="nav-btn" data-panel="units">Units</button> -->
+                {% if user.is_registrar %}
                 <div class="required-btn-wrapper">
                     <button class="nav-btn required-btn" id="requiredBtn">REQUIRED</button>
                     <div class="required-panel" id="requiredPanel" style="display: none;">
@@ -1677,6 +1731,7 @@
                 <button class="nav-btn">Classrooms</button>
                 <!-- <button class="nav-btn" data-panel="teachers">Teachers</button> -->
                 <button class="nav-btn">Times</button>
+                {% endif %}
             </div>
             
             <!-- Inline Panels (Courses, Units, Teachers) -->
@@ -1714,6 +1769,10 @@
         </div>
 
         <div class="time-navbar-right">
+            <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle light or dark mode">
+                <i class="fas fa-moon" aria-hidden="true"></i>
+                <span class="theme-label">Dark</span>
+            </button>
             <!-- Print Dropdown -->
             <div class="print-dropdown">
                 <button class="print-dropdown-btn" id="printDropdownBtn">
@@ -1728,17 +1787,17 @@
             </div>
 
             <!-- Settings Button (Gear Icon) -->
-            <button class="settings-btn" id="settingsBtn" title="Settings">
+            <button class="settings-btn {% if not user.is_registrar %}is-disabled{% endif %}" id="settingsBtn" title="Settings" {% if not user.is_registrar %}disabled{% endif %}>
                 <i class="fas fa-cog"></i>
             </button>
 
             <!-- Academic Year Dropdown -->
-            <select class="year-semester-select" id="academicYearSelect">
+            <select class="year-semester-select {% if not user.is_registrar %}is-disabled{% endif %}" id="academicYearSelect" {% if not user.is_registrar %}disabled{% endif %}>
                 <!-- Options will be populated via JavaScript -->
             </select>
 
             <!-- Semester Dropdown -->
-            <select class="year-semester-select" id="semesterSelect">
+            <select class="year-semester-select {% if not user.is_registrar %}is-disabled{% endif %}" id="semesterSelect" {% if not user.is_registrar %}disabled{% endif %}>
                 <!-- Options will be populated via JavaScript -->
             </select>
 
@@ -4846,6 +4905,40 @@
         updateTimetableGrid();
         updateFailedUnits();
         loadTimes();
+    </script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const toggle = document.getElementById('theme-toggle');
+            if (!toggle) return;
+
+            const icon = toggle.querySelector('i');
+            const label = toggle.querySelector('.theme-label');
+
+            const applyTheme = (theme) => {
+                const isLight = theme === 'light';
+                document.documentElement.classList.toggle('light-mode', isLight);
+                document.body.classList.toggle('light-mode', isLight);
+                if (icon) {
+                    icon.className = isLight ? 'fas fa-sun' : 'fas fa-moon';
+                }
+                if (label) {
+                    label.textContent = isLight ? 'Light' : 'Dark';
+                }
+            };
+
+            const savedTheme = localStorage.getItem('sc_theme');
+            if (savedTheme === 'light' || savedTheme === 'dark') {
+                applyTheme(savedTheme);
+            } else {
+                applyTheme('dark');
+            }
+
+            toggle.addEventListener('click', () => {
+                const nextTheme = document.documentElement.classList.contains('light-mode') ? 'dark' : 'light';
+                localStorage.setItem('sc_theme', nextTheme);
+                applyTheme(nextTheme);
+            });
+        });
     </script>
 </body>
 </html>

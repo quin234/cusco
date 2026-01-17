@@ -31,6 +31,12 @@ class College(models.Model):
     
     # Nominal Roll Sign-In Settings
     nominal_roll_signin_enabled = models.BooleanField(default=False, help_text="Enable/disable semester nominal roll sign-in for students")
+
+    # Lecturer Sign-In Perimeter Settings
+    lecturer_signin_enabled = models.BooleanField(default=False, help_text="Enable/disable lecturer daily sign-in")
+    lecturer_signin_lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True, help_text="Latitude for lecturer sign-in perimeter")
+    lecturer_signin_lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True, help_text="Longitude for lecturer sign-in perimeter")
+    lecturer_signin_radius_m = models.IntegerField(null=True, blank=True, validators=[MinValueValidator(1)], help_text="Allowed radius in meters for lecturer sign-in")
     
     # Grading System Settings (stored as JSON for flexibility)
     grading_criteria = models.JSONField(default=dict, blank=True, help_text="Grading system configuration (weights, thresholds, etc.)")
@@ -115,6 +121,15 @@ class College(models.Model):
     def can_students_sign_in(self):
         """Check if students can sign in for nominal roll"""
         return self.nominal_roll_signin_enabled and self.current_academic_year and self.current_semester
+
+    def can_lecturers_sign_in(self):
+        """Check if lecturers can sign in for daily presence"""
+        return (
+            self.lecturer_signin_enabled
+            and self.lecturer_signin_lat is not None
+            and self.lecturer_signin_lng is not None
+            and self.lecturer_signin_radius_m is not None
+        )
     
     def get_max_semester(self):
         """Get maximum semester number based on semesters_per_year"""
@@ -1388,6 +1403,36 @@ class StudentSemesterSignIn(models.Model):
     
     def __str__(self):
         return f"{self.student.admission_number} - {self.academic_year} Sem {self.semester}"
+
+
+class LecturerSignIn(models.Model):
+    """Daily lecturer sign-in (presence)"""
+    STATUS_CHOICES = [
+        ('inside', 'Inside Perimeter'),
+        ('outside', 'Outside Perimeter'),
+    ]
+
+    lecturer = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='lecturer_signins')
+    college = models.ForeignKey(College, on_delete=models.CASCADE, related_name='lecturer_signins')
+    sign_in_date = models.DateField(default=timezone.localdate)
+    signed_in_at = models.DateTimeField(auto_now_add=True)
+    latitude = models.DecimalField(max_digits=9, decimal_places=6)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6)
+    accuracy_m = models.IntegerField(null=True, blank=True)
+    distance_m = models.DecimalField(max_digits=10, decimal_places=2)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES)
+
+    class Meta:
+        db_table = 'lecturer_signins'
+        unique_together = ['lecturer', 'sign_in_date']
+        ordering = ['-signed_in_at']
+        indexes = [
+            models.Index(fields=['college', 'sign_in_date']),
+            models.Index(fields=['lecturer', 'sign_in_date']),
+        ]
+
+    def __str__(self):
+        return f"{self.lecturer.username} - {self.sign_in_date}"
 
 
 class PasswordResetCode(models.Model):

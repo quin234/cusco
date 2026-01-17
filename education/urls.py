@@ -54,6 +54,8 @@ urlpatterns = [
     # Director Dashboard
     path('director/dashboard/', views.director_dashboard, name='director_dashboard'),
     path('director/users/<int:user_id>/edit/', views.edit_user, name='edit_user'),
+    path('director/users/<int:user_id>/status/', views.update_user_status, name='update_user_status'),
+    path('director/users/<int:user_id>/delete/', views.delete_user, name='delete_user'),
     path('director/payment/initiate/', views.director_initiate_payment, name='director_initiate_payment'),
     
     # Student Portal (must come before college_landing to avoid conflicts)

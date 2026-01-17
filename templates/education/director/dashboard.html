@@ -3,33 +3,10 @@
 
 {% block title %}Director Dashboard - SmartCampus{% endblock %}
 {% block icon %}user-tie{% endblock %}
-{% block page_title %}Director Dashboard{% endblock %}
-{% block page_subtitle %}Managerial Overview & Analytics{% endblock %}
+{% block page_title %}DIRECTOR MANAGEMENT{% endblock %}
+{% block page_subtitle %}{{ selected_campus.name|upper }}{% endblock %}
 
 {% block content %}
-<!-- Campus Selection Dropdown (only show if branches exist) -->
-{% if all_colleges|length > 1 %}
-<div class="campus-selector" style="margin-bottom: 24px; padding: 16px; background: var(--bg-card); border-radius: var(--border-radius); border: 1px solid var(--border-color);">
-    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-        <label for="campus-select" style="font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
-            <i class="fas fa-building"></i>
-            <span>Select Campus:</span>
-        </label>
-        <select id="campus-select" class="form-input" style="flex: 1; min-width: 200px; max-width: 400px;" onchange="switchCampus(this.value)">
-            {% for campus in all_colleges %}
-            <option value="{{ campus.id }}" {% if campus.id == selected_campus.id %}selected{% endif %}>
-                {{ campus.name }}{% if campus.id == main_college.id %} (Main){% endif %}
-            </option>
-            {% endfor %}
-        </select>
-        <div style="color: var(--text-secondary); font-size: 14px;">
-            <i class="fas fa-info-circle"></i>
-            <span>Viewing data for: <strong>{{ selected_campus.name }}</strong></span>
-        </div>
-    </div>
-</div>
-{% endif %}
-
 {% if missing_college_fields %}
 <div class="content-card" style="margin-bottom: 24px;">
     <div class="card-header">
@@ -140,8 +117,10 @@
                 <i class="fas fa-users"></i>
             </div>
             <div class="stat-content">
-                <div class="stat-value">{{ principal_analytics.total_students }}</div>
-                <div class="stat-label">Total Students</div>
+                <div class="stat-value">
+                    {{ principal_analytics.total_students }} / {{ principal_analytics.total_students_non_suspended }}
+                </div>
+                <div class="stat-label">Registered This Semester</div>
             </div>
         </div>
 
@@ -167,7 +146,6 @@
                     <ul class="info-list">
                         <li><strong>Total Courses:</strong> {{ principal_analytics.total_courses }}</li>
                         <li><strong>Total Units:</strong> {{ principal_analytics.total_units }}</li>
-                        <li><strong>Total Enrollments:</strong> {{ principal_analytics.total_enrollments }}</li>
                         <li><strong>Completed Results:</strong> {{ principal_analytics.completed_results }}</li>
                     </ul>
                 </div>
@@ -193,8 +171,10 @@
                 <i class="fas fa-users"></i>
             </div>
             <div class="stat-content">
-                <div class="stat-value">{{ principal_analytics.total_students }}</div>
-                <div class="stat-label">Total Students</div>
+                <div class="stat-value">
+                    {{ principal_analytics.total_students }} / {{ principal_analytics.total_students_non_suspended }}
+                </div>
+                <div class="stat-label">Registered This Semester</div>
             </div>
         </div>
 
@@ -286,8 +266,10 @@
                 <i class="fas fa-users"></i>
             </div>
             <div class="stat-content">
-                <div class="stat-value">{{ registrar_analytics.total_students }}</div>
-                <div class="stat-label">Total Students</div>
+                <div class="stat-value">
+                    {{ registrar_analytics.total_students }} / {{ registrar_analytics.total_students_non_suspended }}
+                </div>
+                <div class="stat-label">Registered This Semester</div>
             </div>
         </div>
 
@@ -552,7 +534,17 @@
                                     <span class="badge badge-primary">{{ principal.get_role_display }}</span>
                                     <small>{{ principal.college.name }}</small>
                                 </div>
-                                <i class="fas fa-chevron-right user-card-arrow"></i>
+                                <div class="user-card-actions">
+                                    <button type="button" class="btn btn-sm btn-secondary" onclick="event.stopPropagation(); openEditUserModal({{ principal.id }});">
+                                        <i class="fas fa-edit"></i> Edit
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-warning" onclick="event.stopPropagation(); toggleUserStatus({{ principal.id }}, {{ principal.is_active|yesno:'true,false' }});">
+                                        <i class="fas fa-user-slash"></i> {{ principal.is_active|yesno:"Suspend,Activate" }}
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-danger" onclick="event.stopPropagation(); deleteUser({{ principal.id }});">
+                                        <i class="fas fa-trash"></i> Delete
+                                    </button>
+                                </div>
                             </li>
                             {% endfor %}
                         </ul>
@@ -572,7 +564,17 @@
                                     <span class="badge badge-info">{{ registrar.get_role_display }}</span>
                                     <small>{{ registrar.college.name }}</small>
                                 </div>
-                                <i class="fas fa-chevron-right user-card-arrow"></i>
+                                <div class="user-card-actions">
+                                    <button type="button" class="btn btn-sm btn-secondary" onclick="event.stopPropagation(); openEditUserModal({{ registrar.id }});">
+                                        <i class="fas fa-edit"></i> Edit
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-warning" onclick="event.stopPropagation(); toggleUserStatus({{ registrar.id }}, {{ registrar.is_active|yesno:'true,false' }});">
+                                        <i class="fas fa-user-slash"></i> {{ registrar.is_active|yesno:"Suspend,Activate" }}
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-danger" onclick="event.stopPropagation(); deleteUser({{ registrar.id }});">
+                                        <i class="fas fa-trash"></i> Delete
+                                    </button>
+                                </div>
                             </li>
                             {% endfor %}
                         </ul>
@@ -592,7 +594,17 @@
                                     <span class="badge badge-success">{{ accountant.get_role_display }}</span>
                                     <small>{{ accountant.college.name }}</small>
                                 </div>
-                                <i class="fas fa-chevron-right user-card-arrow"></i>
+                                <div class="user-card-actions">
+                                    <button type="button" class="btn btn-sm btn-secondary" onclick="event.stopPropagation(); openEditUserModal({{ accountant.id }});">
+                                        <i class="fas fa-edit"></i> Edit
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-warning" onclick="event.stopPropagation(); toggleUserStatus({{ accountant.id }}, {{ accountant.is_active|yesno:'true,false' }});">
+                                        <i class="fas fa-user-slash"></i> {{ accountant.is_active|yesno:"Suspend,Activate" }}
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-danger" onclick="event.stopPropagation(); deleteUser({{ accountant.id }});">
+                                        <i class="fas fa-trash"></i> Delete
+                                    </button>
+                                </div>
                             </li>
                             {% endfor %}
                         </ul>
@@ -769,6 +781,14 @@
                             {% endfor %}
                         </select>
                     </div>
+                <div class="form-group">
+                    <label>Reset Password</label>
+                    <input type="password" id="edit-password" name="password" class="form-input" placeholder="Leave blank to keep current password">
+                </div>
+                <div class="form-group">
+                    <label>Confirm Password</label>
+                    <input type="password" id="edit-password-confirm" name="password_confirm" class="form-input" placeholder="Re-enter new password">
+                </div>
                     <div class="form-group">
                         <label class="checkbox-label">
                             <input type="checkbox" id="edit-is-active" name="is_active" checked>
@@ -795,6 +815,31 @@
     flex-wrap: wrap;
     border-bottom: 2px solid var(--border-color);
     padding-bottom: 8px;
+}
+
+.page-header {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+}
+
+.page-header > div {
+    width: 100%;
+}
+
+.page-title {
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+    font-weight: 700;
+    font-size: 22px;
+}
+
+.page_subtitle {
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    font-weight: 700;
+    font-size: 24px;
+    color: var(--text-primary);
 }
 
 .tab-btn {
@@ -836,18 +881,127 @@
     to { opacity: 1; transform: translateY(0); }
 }
 
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+}
+
+.stat-card {
+    background: linear-gradient(145deg, rgba(15, 23, 42, 0.85), rgba(30, 41, 59, 0.95));
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 16px;
+    padding: 16px 18px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-shadow: 0 12px 24px rgba(15, 23, 42, 0.25);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+body.light-mode .stat-card {
+    background: linear-gradient(145deg, #ffffff, #f8fafc);
+    border-color: rgba(148, 163, 184, 0.3);
+    box-shadow: 0 12px 24px rgba(15, 23, 42, 0.08);
+}
+
+.stat-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(59, 130, 246, 0.4);
+    box-shadow: 0 18px 32px rgba(37, 99, 235, 0.2);
+}
+
+.stat-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    background: rgba(59, 130, 246, 0.15);
+    color: var(--primary-light);
+    font-size: 18px;
+}
+
+.stat-card.stat-success .stat-icon {
+    background: rgba(16, 185, 129, 0.2);
+    color: var(--success-light);
+}
+
+.stat-card.stat-warning .stat-icon {
+    background: rgba(245, 158, 11, 0.2);
+    color: var(--warning-light);
+}
+
+.stat-card.stat-info .stat-icon {
+    background: rgba(14, 165, 233, 0.2);
+    color: var(--info-color);
+}
+
+.stat-card.stat-danger .stat-icon {
+    background: rgba(239, 68, 68, 0.2);
+    color: var(--danger-light);
+}
+
+.stat-card.stat-secondary .stat-icon {
+    background: rgba(139, 92, 246, 0.2);
+    color: var(--accent-lecturers);
+}
+
+.stat-content {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.stat-value {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.stat-label {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 18px;
+}
+
+.dashboard-grid > div {
+    background: var(--bg-card);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 14px;
+    padding: 16px;
+}
+
 .info-list {
     list-style: none;
     padding: 0;
+    margin: 12px 0 0;
+    display: grid;
+    gap: 8px;
 }
 
 .info-list li {
-    padding: 8px 0;
-    border-bottom: 1px solid var(--border-color);
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--bg-card-hover);
+    border: 1px solid rgba(148, 163, 184, 0.15);
+}
+
+.info-list li strong {
+    display: inline-block;
+    min-width: 150px;
+    color: var(--text-secondary);
 }
 
 .info-list li:last-child {
-    border-bottom: none;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.15);
 }
 
 .user-list {
@@ -886,15 +1040,17 @@
     flex-wrap: wrap;
 }
 
-.user-card-arrow {
-    color: var(--text-muted);
-    transition: all 0.2s ease;
+.user-card-actions {
     margin-left: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
-.user-card:hover .user-card-arrow {
-    color: var(--primary-color);
-    transform: translateX(4px);
+.user-card-actions .btn {
+    padding: 6px 10px;
+    font-size: 12px;
+    border-radius: 8px;
 }
 
 .loading-state {
@@ -958,6 +1114,68 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     });
 });
 
+function getCsrfToken() {
+    if (window.csrftoken) {
+        return window.csrftoken;
+    }
+    const name = 'csrftoken';
+    const cookies = document.cookie ? document.cookie.split(';') : [];
+    for (let i = 0; i < cookies.length; i++) {
+        const cookie = cookies[i].trim();
+        if (cookie.startsWith(name + '=')) {
+            return decodeURIComponent(cookie.substring(name.length + 1));
+        }
+    }
+    return '';
+}
+
+function toggleUserStatus(userId, isActive) {
+    const actionLabel = isActive ? 'suspend' : 'activate';
+    if (!confirm(`Are you sure you want to ${actionLabel} this user?`)) {
+        return;
+    }
+    fetch(`/director/users/${userId}/status/`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCsrfToken()
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({ is_active: !isActive })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            window.location.reload();
+        } else {
+            alert(data.message || 'Failed to update user status.');
+        }
+    })
+    .catch(() => alert('Failed to update user status.'));
+}
+
+function deleteUser(userId) {
+    if (!confirm('Are you sure you want to delete this user? This action cannot be undone.')) {
+        return;
+    }
+    fetch(`/director/users/${userId}/delete/`, {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': getCsrfToken()
+        },
+        credentials: 'same-origin'
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            window.location.reload();
+        } else {
+            alert(data.message || 'Failed to delete user.');
+        }
+    })
+    .catch(() => alert('Failed to delete user.'));
+}
+
 function openCreateBranchModal() {
     document.getElementById('create-branch-modal').style.display = 'block';
 }
@@ -1003,6 +1221,10 @@ function openEditUserModal(userId) {
             document.getElementById('edit-role').value = user.role;
             document.getElementById('edit-college').value = user.college_id || '';
             document.getElementById('edit-is-active').checked = user.is_active;
+            const passwordField = document.getElementById('edit-password');
+            const passwordConfirmField = document.getElementById('edit-password-confirm');
+            if (passwordField) passwordField.value = '';
+            if (passwordConfirmField) passwordConfirmField.value = '';
             
             // Update college dropdown if needed
             const collegeSelect = document.getElementById('edit-college');

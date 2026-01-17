@@ -719,7 +719,8 @@ def director_dashboard(request):
     missing_college_fields = get_missing_college_fields(main_college)
     
     # Handle campus selection - default to main campus
-    selected_campus_id = request.GET.get('campus_id')
+    # Support sidebar branch selector (branch_id) and legacy campus_id
+    selected_campus_id = request.GET.get('branch_id') or request.GET.get('campus_id')
     selected_campus = main_college
     
     # Get all colleges (main + branches) that director can manage
@@ -857,9 +858,14 @@ def director_dashboard(request):
         semester_signins__semester=current_semester
     ).distinct()
     
+    total_non_suspended_students = Student.objects.filter(
+        college__in=colleges_to_query
+    ).exclude(status='suspended').count()
+
     # Calculate analytics for Principal tab (Academic Overview)
     principal_analytics = {
         'total_students': active_students_qs.count(),
+        'total_students_non_suspended': total_non_suspended_students,
         'active_students': active_students_qs.count(),
         'total_courses': CollegeCourse.objects.filter(college__in=colleges_to_query).count(),
         'total_units': CollegeUnit.objects.filter(college__in=colleges_to_query).count(),
@@ -871,6 +877,7 @@ def director_dashboard(request):
     # Calculate analytics for Registrar tab (Student Management)
     registrar_analytics = {
         'total_students': active_students_qs.count(),
+        'total_students_non_suspended': total_non_suspended_students,
         'active_students': active_students_qs.count(),
         'suspended_students': 0,
         'deferred_students': 0,
@@ -1208,6 +1215,18 @@ def edit_user(request, user_id):
             # Update account status
             is_active = request.POST.get('is_active') == 'on'
             user.is_active = is_active
+
+            # Optional password override
+            password = request.POST.get('password', '')
+            password_confirm = request.POST.get('password_confirm', '')
+            if password or password_confirm:
+                if password != password_confirm:
+                    error_msg = 'Passwords do not match.'
+                    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                        return JsonResponse({'success': False, 'message': error_msg}, status=400)
+                    messages.error(request, error_msg)
+                    return redirect('director_dashboard')
+                user.set_password(password)
             
             # Check for email uniqueness (if changed)
             if user.email:
@@ -1267,6 +1286,61 @@ def edit_user(request, user_id):
     
     # If not AJAX, redirect to dashboard
     return redirect('director_dashboard')
+
+
+@login_required
+@director_required
+@require_http_methods(["POST"])
+def update_user_status(request, user_id):
+    """Director - Activate/Suspend user"""
+    main_college = request.user.college
+    all_colleges = [main_college]
+    if main_college.is_main_college():
+        all_colleges.extend(main_college.get_all_branches())
+
+    try:
+        target_user = CustomUser.objects.get(id=user_id, college__in=all_colleges)
+    except CustomUser.DoesNotExist:
+        return JsonResponse({'success': False, 'message': 'User not found.'}, status=404)
+
+    if target_user.is_director():
+        return JsonResponse({'success': False, 'message': 'Cannot modify director accounts.'}, status=403)
+
+    try:
+        data = json.loads(request.body or '{}')
+    except json.JSONDecodeError:
+        data = {}
+
+    is_active = bool(data.get('is_active', True))
+    target_user.is_active = is_active
+    target_user.save(update_fields=['is_active'])
+
+    return JsonResponse({
+        'success': True,
+        'message': 'User activated.' if is_active else 'User suspended.'
+    })
+
+
+@login_required
+@director_required
+@require_http_methods(["POST"])
+def delete_user(request, user_id):
+    """Director - Delete user"""
+    main_college = request.user.college
+    all_colleges = [main_college]
+    if main_college.is_main_college():
+        all_colleges.extend(main_college.get_all_branches())
+
+    try:
+        target_user = CustomUser.objects.get(id=user_id, college__in=all_colleges)
+    except CustomUser.DoesNotExist:
+        return JsonResponse({'success': False, 'message': 'User not found.'}, status=404)
+
+    if target_user.is_director():
+        return JsonResponse({'success': False, 'message': 'Cannot delete director accounts.'}, status=403)
+
+    target_user.delete()
+    return JsonResponse({'success': True, 'message': 'User deleted.'})
 
 
 @login_required

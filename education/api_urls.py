@@ -38,6 +38,9 @@ urlpatterns = [
     path('lecturers/<int:pk>/status/', api_views.api_lecturer_status_update, name='api_lecturer_status_update'),
     path('lecturer/announcements/', api_views.api_lecturer_announcements, name='api_lecturer_announcements'),
     path('lecturer/announcements/new-count/', api_views.api_lecturer_new_announcements_count, name='api_lecturer_new_announcements_count'),
+    path('lecturer/signin/', api_views.api_lecturer_signin, name='api_lecturer_signin'),
+    path('lecturer/signin/status/', api_views.api_lecturer_signin_status, name='api_lecturer_signin_status'),
+    path('lecturer/signout/', api_views.api_lecturer_signout, name='api_lecturer_signout'),
     
     # Enrollments API
     path('enrollments/', api_views.api_enrollments_list, name='api_enrollments_list'),
@@ -90,6 +93,7 @@ urlpatterns = [
     path('admin/nominal-roll/list/', api_views.api_admin_nominal_roll_list, name='api_admin_nominal_roll_list'),
     path('admin/nominal-roll/stats/', api_views.api_admin_nominal_roll_stats, name='api_admin_nominal_roll_stats'),
     path('admin/nominal-roll/filters/', api_views.api_admin_nominal_roll_filters, name='api_admin_nominal_roll_filters'),
+    path('admin/lecturer-signin/settings/', api_views.api_admin_lecturer_signin_settings, name='api_admin_lecturer_signin_settings'),
     
     # Export API (Admin)
     path('admin/export/teachers/', api_views.api_admin_export_teachers, name='api_admin_export_teachers'),

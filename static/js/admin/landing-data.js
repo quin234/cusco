@@ -362,10 +362,15 @@
         const tbody = document.getElementById('students-tbody');
         if (!tbody) return;
 
+        const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
+
         if (state.students.data.length === 0) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="5" class="empty-state">
+                    <td colspan="${canEditStudents ? 5 : 4}" class="empty-state">
                         <i class="fas fa-user-graduate"></i>
                         <p>No students found</p>
                     </td>
@@ -373,11 +378,6 @@
             `;
             return;
         }
-
-        const isAdmin = window.IS_COLLEGE_ADMIN || false;
-        // Check if user can edit students (Principal, Reception, Registrar only)
-        const userRole = window.USER_ROLE || '';
-        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         
         tbody.innerHTML = state.students.data.map(student => {
             const status = student.status || 'active';
@@ -392,30 +392,41 @@
             const courseName = formatToTitleCase(student.course_name);
             const admissionNumber = (student.admission_number || '').toUpperCase();
             
+            const actionsCell = canEditStudents ? `
+                <td class="actions" onclick="event.stopPropagation();">
+                    <button class="btn-icon btn-edit" onclick="editStudent(${student.id})" title="Edit">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                    ${isSuspended ? 
+                        `<button class="btn-icon btn-success" onclick="updateStudentStatus(${student.id}, 'active')" title="Activate">
+                            <i class="fas fa-check-circle"></i>
+                        </button>` :
+                        `<button class="btn-icon btn-warning" onclick="updateStudentStatus(${student.id}, 'suspended')" title="Suspend">
+                            <i class="fas fa-ban"></i>
+                        </button>`
+                    }
+                    ${status === 'deferred' ? `
+                        <button class="btn-icon btn-success" onclick="updateStudentStatus(${student.id}, 'active')" title="Activate">
+                            <i class="fas fa-check-circle"></i>
+                        </button>
+                    ` : `
+                        <button class="btn-icon btn-warning" onclick="updateStudentStatus(${student.id}, 'deferred')" title="Defer">
+                            <i class="fas fa-pause-circle"></i>
+                        </button>
+                    `}
+                    <button class="btn-icon btn-delete" onclick="deleteStudent(${student.id})" title="Delete">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </td>
+            ` : '';
+
             return `
             <tr data-id="${student.id}" style="cursor: pointer;" onclick="viewStudentDetails(${student.id}, event)">
                 <td>${admissionNumber}</td>
                 <td>${studentName}</td>
                 <td>${courseName}</td>
                 <td><span class="badge ${statusClass}">${statusLabel}</span></td>
-                <td class="actions" onclick="event.stopPropagation();">
-                    ${canEditStudents ? `
-                        <button class="btn-icon btn-edit" onclick="editStudent(${student.id})" title="Edit">
-                            <i class="fas fa-edit"></i>
-                        </button>
-                        ${isSuspended ? 
-                            `<button class="btn-icon btn-success" onclick="updateStudentStatus(${student.id}, 'active')" title="Activate">
-                                <i class="fas fa-check-circle"></i>
-                            </button>` :
-                            `<button class="btn-icon btn-warning" onclick="updateStudentStatus(${student.id}, 'suspended')" title="Suspend">
-                                <i class="fas fa-ban"></i>
-                            </button>`
-                        }
-                        <button class="btn-icon btn-delete" onclick="deleteStudent(${student.id})" title="Delete">
-                            <i class="fas fa-trash"></i>
-                        </button>
-                    ` : '<span class="text-muted">View only</span>'}
-                </td>
+                ${actionsCell}
             </tr>
         `;
         }).join('');
@@ -559,10 +570,15 @@
         const tbody = document.getElementById('courses-tbody');
         if (!tbody) return;
 
+        const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
+
         if (state.courses.data.length === 0) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="5" class="empty-state">
+                    <td colspan="${isAdmin ? 5 : 4}" class="empty-state">
                         <i class="fas fa-book"></i>
                         <p>No courses found</p>
                     </td>
@@ -570,13 +586,20 @@
             `;
             return;
         }
-
-        const isAdmin = window.IS_COLLEGE_ADMIN || false;
-        // Check if user can edit students (Principal, Reception, Registrar only)
-        const userRole = window.USER_ROLE || '';
-        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         
-        tbody.innerHTML = state.courses.data.map(course => `
+        tbody.innerHTML = state.courses.data.map(course => {
+            const actionsCell = isAdmin ? `
+                <td class="actions">
+                    <button class="btn-icon btn-edit" onclick="editCourse(${course.id})" title="Edit">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                    <button class="btn-icon btn-delete" onclick="deleteCourse(${course.id})" title="Delete">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </td>
+            ` : '';
+
+            return `
             <tr data-id="${course.id}">
                 <td>${(course.code || '').toUpperCase() || '-'}</td>
                 <td>
@@ -587,18 +610,10 @@
                 </td>
                 <td>${course.duration || '-'} ${course.duration === 1 ? 'year' : 'years'}</td>
                 <td><span class="badge badge-active">${course.status || 'active'}</span></td>
-                <td class="actions">
-                    ${isAdmin ? `
-                        <button class="btn-icon btn-edit" onclick="editCourse(${course.id})" title="Edit">
-                            <i class="fas fa-edit"></i>
-                        </button>
-                        <button class="btn-icon btn-delete" onclick="deleteCourse(${course.id})" title="Delete">
-                            <i class="fas fa-trash"></i>
-                        </button>
-                    ` : '<span class="text-muted">View only</span>'}
-                </td>
+                ${actionsCell}
             </tr>
-        `).join('');
+        `;
+        }).join('');
     }
 
     /**

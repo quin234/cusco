@@ -13,12 +13,13 @@ from django.utils.text import slugify
 from django.utils import timezone
 from django.db.models import Q, F, OuterRef, Subquery, Max
 import json
+import math
 import re
 import csv
 from io import StringIO
 from datetime import datetime
 
-from .models import College, Student, CollegeCourse, CollegeUnit, CustomUser, Enrollment, Result, CollegeCourseUnit, GlobalUnit, GlobalCourse, CollegeTimetable, Announcement, StudentSemesterSignIn, ReportTemplate, ReportTemplateMapping
+from .models import College, Student, CollegeCourse, CollegeUnit, CustomUser, Enrollment, Result, CollegeCourseUnit, GlobalUnit, GlobalCourse, CollegeTimetable, Announcement, StudentSemesterSignIn, ReportTemplate, ReportTemplateMapping, LecturerSignIn
 from .utils.student_pdf_generator import (
     get_template_for_report_type,
     generate_student_results_pdf,
@@ -4306,13 +4307,12 @@ def api_dashboard_overview(request, college_slug):
             college=college
         ).exclude(id__in=units_in_courses).count()
         
-        # Get current date, academic year, and semester (mock data for now)
+        # Get current date, academic year, and semester from college settings
         from datetime import date
         current_date = date.today().strftime('%Y-%m-%d')
         
-        # Try to get current academic year and semester from college settings or use defaults
-        current_academic_year = '2024/2025'  # Mock data
-        current_semester = '1'  # Mock data
+        current_academic_year = college.current_academic_year
+        current_semester = college.current_semester
         
         return JsonResponse({
             'total_students': total_students,
@@ -6966,6 +6966,199 @@ def api_admin_nominal_roll_list(request, college_slug):
         'page': page_obj.number,
         'total_pages': paginator.num_pages
     })
+
+
+def _haversine_distance_m(lat1, lng1, lat2, lng2):
+    """Calculate distance in meters between two lat/lng points."""
+    radius_m = 6371000
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    delta_phi = math.radians(lat2 - lat1)
+    delta_lambda = math.radians(lng2 - lng1)
+    a = math.sin(delta_phi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(delta_lambda / 2) ** 2
+    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+    return radius_m * c
+
+
+@login_required
+@csrf_exempt
+@require_http_methods(["GET", "PUT"])
+def api_admin_lecturer_signin_settings(request, college_slug):
+    """API endpoint for admin to get/update lecturer sign-in perimeter settings"""
+    college = get_college_from_slug(college_slug)
+    if not college:
+        return JsonResponse({'error': 'College not found'}, status=404)
+
+    verify_user_college_access(request, college)
+
+    if not (request.user.is_college_admin() or request.user.is_principal()):
+        return JsonResponse({'error': 'Only principals or college administrators can manage lecturer sign-in settings'}, status=403)
+
+    if request.method == 'GET':
+        return JsonResponse({
+            'lecturer_signin_enabled': college.lecturer_signin_enabled,
+            'lecturer_signin_lat': float(college.lecturer_signin_lat) if college.lecturer_signin_lat is not None else None,
+            'lecturer_signin_lng': float(college.lecturer_signin_lng) if college.lecturer_signin_lng is not None else None,
+            'lecturer_signin_radius_m': college.lecturer_signin_radius_m
+        })
+
+    try:
+        data = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+
+    lecturer_signin_enabled = bool(data.get('lecturer_signin_enabled', False))
+    lecturer_signin_lat = data.get('lecturer_signin_lat')
+    lecturer_signin_lng = data.get('lecturer_signin_lng')
+    lecturer_signin_radius_m = data.get('lecturer_signin_radius_m')
+
+    if lecturer_signin_enabled:
+        if lecturer_signin_lat is None or lecturer_signin_lng is None or lecturer_signin_radius_m is None:
+            return JsonResponse({'error': 'Latitude, longitude, and radius are required when enabling sign-in'}, status=400)
+        try:
+            lecturer_signin_lat = float(lecturer_signin_lat)
+            lecturer_signin_lng = float(lecturer_signin_lng)
+            lecturer_signin_radius_m = int(lecturer_signin_radius_m)
+        except (TypeError, ValueError):
+            return JsonResponse({'error': 'Invalid latitude, longitude, or radius'}, status=400)
+        if not (-90 <= lecturer_signin_lat <= 90) or not (-180 <= lecturer_signin_lng <= 180):
+            return JsonResponse({'error': 'Latitude or longitude out of range'}, status=400)
+        if lecturer_signin_radius_m <= 0:
+            return JsonResponse({'error': 'Radius must be greater than zero'}, status=400)
+
+        college.lecturer_signin_lat = lecturer_signin_lat
+        college.lecturer_signin_lng = lecturer_signin_lng
+        college.lecturer_signin_radius_m = lecturer_signin_radius_m
+    else:
+        if lecturer_signin_lat not in ['', None]:
+            college.lecturer_signin_lat = lecturer_signin_lat
+        if lecturer_signin_lng not in ['', None]:
+            college.lecturer_signin_lng = lecturer_signin_lng
+        if lecturer_signin_radius_m not in ['', None]:
+            college.lecturer_signin_radius_m = lecturer_signin_radius_m
+
+    college.lecturer_signin_enabled = lecturer_signin_enabled
+    college.save()
+
+    return JsonResponse({
+        'success': True,
+        'message': 'Lecturer sign-in settings updated successfully',
+        'settings': {
+            'lecturer_signin_enabled': college.lecturer_signin_enabled,
+            'lecturer_signin_lat': float(college.lecturer_signin_lat) if college.lecturer_signin_lat is not None else None,
+            'lecturer_signin_lng': float(college.lecturer_signin_lng) if college.lecturer_signin_lng is not None else None,
+            'lecturer_signin_radius_m': college.lecturer_signin_radius_m
+        }
+    })
+
+
+@login_required
+@csrf_exempt
+@require_http_methods(["POST"])
+def api_lecturer_signin(request, college_slug):
+    """Lecturer daily sign-in with perimeter check"""
+    college = get_college_from_slug(college_slug)
+    if not college:
+        return JsonResponse({'error': 'College not found'}, status=404)
+
+    verify_user_college_access(request, college)
+
+    if not request.user.is_lecturer():
+        return JsonResponse({'error': 'Only lecturers can sign in'}, status=403)
+
+    if not college.can_lecturers_sign_in():
+        return JsonResponse({'error': 'Lecturer sign-in is not configured for this campus'}, status=400)
+
+    try:
+        data = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+
+    try:
+        lat = float(data.get('lat'))
+        lng = float(data.get('lng'))
+        accuracy_m = data.get('accuracy_m')
+        accuracy_m = int(accuracy_m) if accuracy_m is not None else 0
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'Invalid location data'}, status=400)
+
+    today = timezone.localdate()
+    if LecturerSignIn.objects.filter(lecturer=request.user, sign_in_date=today).exists():
+        return JsonResponse({'success': True, 'already_signed': True, 'message': 'Already signed in today'})
+
+    distance_m = _haversine_distance_m(
+        lat, lng,
+        float(college.lecturer_signin_lat),
+        float(college.lecturer_signin_lng)
+    )
+    allowed_radius = (college.lecturer_signin_radius_m or 0) + max(0, min(accuracy_m, 50))
+
+    if distance_m > allowed_radius:
+        return JsonResponse({
+            'error': 'Outside allowed perimeter',
+            'distance_m': round(distance_m, 2),
+            'allowed_radius_m': allowed_radius
+        }, status=400)
+
+    LecturerSignIn.objects.create(
+        lecturer=request.user,
+        college=college,
+        latitude=lat,
+        longitude=lng,
+        accuracy_m=accuracy_m or None,
+        distance_m=round(distance_m, 2),
+        status='inside'
+    )
+
+    return JsonResponse({
+        'success': True,
+        'message': 'Sign-in recorded',
+        'distance_m': round(distance_m, 2),
+        'allowed_radius_m': allowed_radius
+    })
+
+
+@login_required
+@csrf_exempt
+@require_http_methods(["GET"])
+def api_lecturer_signin_status(request, college_slug):
+    """Check if lecturer already signed in today"""
+    college = get_college_from_slug(college_slug)
+    if not college:
+        return JsonResponse({'error': 'College not found'}, status=404)
+
+    verify_user_college_access(request, college)
+
+    if not request.user.is_lecturer():
+        return JsonResponse({'error': 'Only lecturers can access sign-in status'}, status=403)
+
+    today = timezone.localdate()
+    signed_in = LecturerSignIn.objects.filter(lecturer=request.user, sign_in_date=today).exists()
+    return JsonResponse({
+        'success': True,
+        'signed_in_today': signed_in
+    })
+
+
+@login_required
+@csrf_exempt
+@require_http_methods(["POST"])
+def api_lecturer_signout(request, college_slug):
+    """Lecturer sign-out for today (removes today's sign-in)"""
+    college = get_college_from_slug(college_slug)
+    if not college:
+        return JsonResponse({'error': 'College not found'}, status=404)
+
+    verify_user_college_access(request, college)
+
+    if not request.user.is_lecturer():
+        return JsonResponse({'error': 'Only lecturers can sign out'}, status=403)
+
+    today = timezone.localdate()
+    deleted, _ = LecturerSignIn.objects.filter(lecturer=request.user, sign_in_date=today).delete()
+    if deleted:
+        return JsonResponse({'success': True, 'message': 'Signed out for today'})
+    return JsonResponse({'success': False, 'message': 'No sign-in found for today'}, status=400)
 
 
 @login_required

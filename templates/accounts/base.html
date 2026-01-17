@@ -6,6 +6,16 @@
     <title>{% block title %}Accounts & Finance - SmartCampus{% endblock %}</title>
     {% load static %}
     {% load role_tags %}
+    <script>
+        (function() {
+            try {
+                var theme = localStorage.getItem('sc_theme');
+                if (theme === 'light') {
+                    document.documentElement.classList.add('light-mode');
+                }
+            } catch (e) {}
+        })();
+    </script>
     <link rel="stylesheet" href="{% static 'css/admin/admin.css' %}">
     <link rel="stylesheet" href="{% static 'css/accounts.css' %}">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
@@ -98,6 +108,54 @@
                 display: none;
             }
         }
+
+        .theme-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-secondary);
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 6px 14px rgba(15, 23, 42, 0.18);
+        }
+
+        .theme-toggle:hover {
+            color: var(--text-primary);
+            border-color: var(--primary-light, #3b82f6);
+            box-shadow: 0 10px 22px rgba(37, 99, 235, 0.18);
+        }
+
+        .theme-toggle i {
+            font-size: 14px;
+        }
+
+        body.light-mode,
+        html.light-mode {
+            --bg-primary: #f8fafc;
+            --bg-secondary: #eef2f7;
+            --bg-card: #ffffff;
+            --bg-card-hover: #f1f5f9;
+            --bg-input: #ffffff;
+            --bg-sidebar: #ffffff;
+            --bg-navbar: #ffffff;
+            --border-color: #e2e8f0;
+            --border-light: #e2e8f0;
+            --divider-color: #e2e8f0;
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #64748b;
+            --text-disabled: #94a3b8;
+            --text-color: var(--text-primary);
+            --text-light: var(--text-secondary);
+            --light-color: #e2e8f0;
+            --bg-hover: #f1f5f9;
+        }
     </style>
     {% block extra_css %}{% endblock %}
 </head>
@@ -112,6 +170,10 @@
                 <span>{{ request.user.college.name }}</span>
             </div>
             <div class="navbar-actions">
+                <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle light or dark mode">
+                    <i class="fas fa-moon" aria-hidden="true"></i>
+                    <span class="theme-label">Dark</span>
+                </button>
                 <div class="profile-dropdown">
                     <button class="profile-btn" id="profile-btn">
                         <span class="profile-name">{{ request.user.get_full_name|default:request.user.username }}</span>
@@ -296,6 +358,38 @@
 
     <script src="{% static 'js/admin/common.js' %}"></script>
     <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const toggle = document.getElementById('theme-toggle');
+            if (!toggle) return;
+
+            const icon = toggle.querySelector('i');
+            const label = toggle.querySelector('.theme-label');
+
+            const applyTheme = (theme) => {
+                const isLight = theme === 'light';
+                document.body.classList.toggle('light-mode', isLight);
+                if (icon) {
+                    icon.className = isLight ? 'fas fa-sun' : 'fas fa-moon';
+                }
+                if (label) {
+                    label.textContent = isLight ? 'Light' : 'Dark';
+                }
+            };
+
+            const savedTheme = localStorage.getItem('sc_theme');
+            if (savedTheme === 'light' || savedTheme === 'dark') {
+                applyTheme(savedTheme);
+            } else {
+                applyTheme('dark');
+            }
+
+            toggle.addEventListener('click', () => {
+                const nextTheme = document.body.classList.contains('light-mode') ? 'dark' : 'light';
+                localStorage.setItem('sc_theme', nextTheme);
+                applyTheme(nextTheme);
+            });
+        });
+
         // Profile dropdown toggle
         document.getElementById('profile-btn')?.addEventListener('click', function(e) {
             e.stopPropagation();

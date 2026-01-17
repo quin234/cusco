@@ -9,6 +9,16 @@
     <title>{{ college.name }} - SmartCampus</title>
     {% load static %}
     {% load role_tags %}
+    <script>
+        (function() {
+            try {
+                var theme = localStorage.getItem('sc_theme');
+                if (theme === 'light') {
+                    document.documentElement.classList.add('light-mode');
+                }
+            } catch (e) {}
+        })();
+    </script>
     <link rel="stylesheet" href="{% static 'css/admin/admin.css' %}">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
@@ -577,6 +587,27 @@
         }
         .lecturer-card-actions .btn-icon.btn-success:hover {
             background: rgba(16, 185, 129, 0.1);
+        }
+
+        .profile-settings-form {
+            max-width: 520px;
+            margin: 0 auto;
+            display: grid;
+            gap: 12px;
+        }
+
+        .profile-settings-form .form-group {
+            margin-bottom: 0;
+        }
+
+        .profile-settings-form .form-input {
+            padding: 10px 12px;
+        }
+
+        @media (max-width: 600px) {
+            .profile-settings-form {
+                max-width: 100%;
+            }
         }
         
         /* Responsive styles for lecturer cards */
@@ -2298,6 +2329,54 @@
             align-items: center;
             gap: 8px;
         }
+
+        .theme-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-secondary);
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 6px 14px rgba(15, 23, 42, 0.18);
+        }
+
+        .theme-toggle:hover {
+            color: var(--text-primary);
+            border-color: var(--primary-light, #3b82f6);
+            box-shadow: 0 10px 22px rgba(37, 99, 235, 0.18);
+        }
+
+        .theme-toggle i {
+            font-size: 14px;
+        }
+
+        body.light-mode,
+        html.light-mode {
+            --bg-primary: #f8fafc;
+            --bg-secondary: #eef2f7;
+            --bg-card: #ffffff;
+            --bg-card-hover: #f1f5f9;
+            --bg-input: #ffffff;
+            --bg-sidebar: #ffffff;
+            --bg-navbar: #ffffff;
+            --border-color: #e2e8f0;
+            --border-light: #e2e8f0;
+            --divider-color: #e2e8f0;
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #64748b;
+            --text-disabled: #94a3b8;
+            --text-color: var(--text-primary);
+            --text-light: var(--text-secondary);
+            --light-color: #e2e8f0;
+            --bg-hover: #f1f5f9;
+        }
         
         /* Notification Button - Compact Design */
         .notifications {
@@ -2944,11 +3023,46 @@
             justify-content: center;
             margin-top: 16px;
             margin-bottom: 8px;
+            flex-wrap: nowrap;
         }
         
         .sign-in-out-buttons .btn {
-            flex: 1;
-            max-width: 120px;
+            flex: 0 0 auto;
+            min-width: 96px;
+            padding: 6px 14px;
+            font-size: 12px;
+            border-radius: 999px;
+            white-space: nowrap;
+            transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+        }
+
+        .sign-in-out-buttons .btn-primary:hover {
+            background: var(--primary-light, #3b82f6);
+            transform: translateY(-1px);
+        }
+
+        .sign-in-out-buttons .btn-secondary:hover {
+            background: var(--bg-card-hover, #334155);
+            color: var(--text-primary);
+            transform: translateY(-1px);
+        }
+
+        .sign-in-out-buttons .btn.is-disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        @media (max-width: 480px) {
+            .sign-in-out-buttons {
+                gap: 8px;
+            }
+            .sign-in-out-buttons .btn {
+                min-width: 88px;
+                padding: 6px 10px;
+                font-size: 11px;
+            }
         }
         
         .coming-soon-note {
@@ -3517,6 +3631,10 @@
                         </div>
                     </div>
                 </div>
+                <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle light or dark mode">
+                    <i class="fas fa-moon" aria-hidden="true"></i>
+                    <span class="theme-label">Dark</span>
+                </button>
                 <div class="profile-dropdown">
                         <button class="profile-btn" id="profile-btn" aria-label="Profile Menu">
                         <div class="profile-avatar">
@@ -3767,10 +3885,9 @@
                             <span class="info-value" id="dashboard-semester">-</span>
                         </div>
                         <div class="sign-in-out-buttons">
-                            <button class="btn btn-primary btn-sm" id="sign-in-btn" disabled>Sign In</button>
-                            <button class="btn btn-secondary btn-sm" id="sign-out-btn" disabled>Sign Out</button>
+                            <button class="btn btn-primary btn-sm" id="sign-in-btn">Sign In</button>
+                            <button class="btn btn-secondary btn-sm" id="sign-out-btn">Sign Out</button>
                         </div>
-                        <div class="coming-soon-note">Coming soon</div>
                     </div>
                 </div>
                 
@@ -3851,12 +3968,14 @@
                                     <th>Name</th>
                                     <th>Course</th>
                                     <th>Status</th>
+                                    {% if user.role == 'principal' or user.role == 'registrar' or user.role == 'reception' %}
                                     <th>Actions</th>
+                                    {% endif %}
                                 </tr>
                             </thead>
                             <tbody id="students-tbody">
                                 <tr>
-                                    <td colspan="5" class="loading-row">
+                                    <td colspan="{% if user.role == 'principal' or user.role == 'registrar' or user.role == 'reception' %}5{% else %}4{% endif %}" class="loading-row">
                                         <i class="fas fa-spinner fa-spin"></i> Loading...
                                     </td>
                                 </tr>
@@ -3961,12 +4080,14 @@
                                     <th>Name</th>
                                     <th>Duration</th>
                                     <th>Status</th>
+                                    {% if user.is_college_admin or user.is_principal or user.is_registrar %}
                                     <th>Actions</th>
+                                    {% endif %}
                                 </tr>
                             </thead>
                             <tbody id="courses-tbody">
                                 <tr>
-                                    <td colspan="5" class="loading-row">
+                                    <td colspan="{% if user.is_college_admin or user.is_principal or user.is_registrar %}5{% else %}4{% endif %}" class="loading-row">
                                         <i class="fas fa-spinner fa-spin"></i> Loading...
                                     </td>
                                 </tr>
@@ -5288,6 +5409,9 @@
                 <button class="tab-btn academic-config-tab-btn {% if not user.is_college_admin %}disabled{% endif %}" id="nominal-roll-top-tab" data-tab="nominal" {% if not user.is_college_admin %}disabled{% endif %}>
                     <i class="fas fa-clipboard-check"></i> Nominal Roll
                 </button>
+                <button class="tab-btn academic-config-tab-btn {% if not user.is_college_admin and not user.is_principal %}disabled{% endif %}" id="lecturer-signin-top-tab" data-tab="lecturer-signin" {% if not user.is_college_admin and not user.is_principal %}disabled{% endif %}>
+                    <i class="fas fa-map-marker-alt"></i> Lecturer Sign-In
+                </button>
                 <button class="tab-btn academic-config-tab-btn {% if not user.is_college_admin %}disabled{% endif %}" id="reports-top-tab" data-tab="reports" {% if not user.is_college_admin %}disabled{% endif %}>
                     <i class="fas fa-file-alt"></i> Reports
                 </button>
@@ -5463,6 +5587,62 @@
                         <p style="color: var(--text-light); font-size: 14px; text-align: center; padding: 40px;">
                             <i class="fas fa-lock" style="font-size: 48px; color: var(--text-gray); margin-bottom: 16px; display: block;"></i>
                             Only college administrators can access nominal roll settings.
+                        </p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lecturer Sign-In Tab Content -->
+            <div class="academic-config-tab-content" id="lecturer-signin-top-content">
+                <div class="content-card">
+                    <div class="card-header">
+                        <h3 class="card-title">
+                            <i class="fas fa-map-marker-alt"></i> Lecturer Sign-In Perimeter
+                        </h3>
+                    </div>
+                    <div class="card-body">
+                        {% if user.is_principal or user.is_college_admin %}
+                        <form id="lecturer-signin-settings-form" onsubmit="handleLecturerSigninSettingsSubmit(event)">
+                            <div class="form-group">
+                                <label class="form-label">
+                                    <input type="checkbox" id="lecturer-signin-enabled" class="form-checkbox" onchange="toggleLecturerSigninFields()">
+                                    Enable Lecturer Daily Sign-In
+                                </label>
+                                <p class="form-help">Lecturers can sign in once per day within the defined perimeter for their campus.</p>
+                            </div>
+
+                            <div id="lecturer-signin-fields" style="display: none; margin-top: 24px;">
+                                <div class="form-group">
+                                    <label class="form-label">Latitude <span class="required">*</span></label>
+                                    <input type="number" id="lecturer-signin-lat" class="form-input" step="0.000001" placeholder="-1.292066">
+                                    <span class="error-message" id="error-lecturer-signin-lat"></span>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label">Longitude <span class="required">*</span></label>
+                                    <input type="number" id="lecturer-signin-lng" class="form-input" step="0.000001" placeholder="36.821946">
+                                    <span class="error-message" id="error-lecturer-signin-lng"></span>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label">Radius (meters) <span class="required">*</span></label>
+                                    <input type="number" id="lecturer-signin-radius" class="form-input" min="1" placeholder="200">
+                                    <span class="form-help">Perimeter around the campus location</span>
+                                    <span class="error-message" id="error-lecturer-signin-radius"></span>
+                                </div>
+
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="fas fa-save"></i> Save Sign-In Settings
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                        {% else %}
+                        <p style="color: var(--text-light); font-size: 14px; text-align: center; padding: 40px;">
+                            <i class="fas fa-lock" style="font-size: 48px; color: var(--text-gray); margin-bottom: 16px; display: block;"></i>
+                            Only principals or college administrators can access lecturer sign-in settings.
                         </p>
                         {% endif %}
                     </div>
@@ -6174,7 +6354,7 @@
                         <h3 class="card-title">Profile Settings</h3>
                     </div>
                     <div class="card-body">
-                        <form id="profile-settings-form" onsubmit="handleProfileSubmit(event)">
+                        <form id="profile-settings-form" class="profile-settings-form" onsubmit="handleProfileSubmit(event)">
                             <div class="form-group">
                                 <label class="form-label">Username</label>
                                 <input type="text" id="profile-username" class="form-input" value="{{ user.username }}" readonly>
@@ -10952,6 +11132,16 @@
                         loadNominalRollSettings();
                     }
                 }
+            } else if (tabName === 'lecturer-signin') {
+                const signinTab = document.getElementById('lecturer-signin-top-tab');
+                const signinContent = document.getElementById('lecturer-signin-top-content');
+                if (signinTab) signinTab.classList.add('active');
+                if (signinContent) {
+                    signinContent.classList.add('active');
+                    if (typeof loadLecturerSigninSettings === 'function') {
+                        loadLecturerSigninSettings();
+                    }
+                }
             } else if (tabName === 'reports') {
                 const reportsTab = document.getElementById('reports-top-tab');
                 const reportsContent = document.getElementById('reports-top-content');
@@ -15230,6 +15420,187 @@
             }
         }
 
+        // Lecturer Sign-In Settings Functions
+        async function loadLecturerSigninSettings() {
+            if (!window.COLLEGE_SLUG) return;
+            try {
+                const response = await fetch(`/api/${window.COLLEGE_SLUG}/admin/lecturer-signin/settings/`, {
+                    headers: { 'X-CSRFToken': window.csrftoken }
+                });
+                if (response.status === 403) {
+                    return;
+                }
+                const data = await response.json();
+                if (data.error) {
+                    return;
+                }
+                const enabledCheckbox = document.getElementById('lecturer-signin-enabled');
+                const latInput = document.getElementById('lecturer-signin-lat');
+                const lngInput = document.getElementById('lecturer-signin-lng');
+                const radiusInput = document.getElementById('lecturer-signin-radius');
+                if (enabledCheckbox) enabledCheckbox.checked = !!data.lecturer_signin_enabled;
+                if (latInput) latInput.value = data.lecturer_signin_lat ?? '';
+                if (lngInput) lngInput.value = data.lecturer_signin_lng ?? '';
+                if (radiusInput) radiusInput.value = data.lecturer_signin_radius_m ?? '';
+                toggleLecturerSigninFields();
+            } catch (error) {
+                // Silently handle errors
+            }
+        }
+
+        function toggleLecturerSigninFields() {
+            const enabled = document.getElementById('lecturer-signin-enabled').checked;
+            const fields = document.getElementById('lecturer-signin-fields');
+            if (fields) {
+                fields.style.display = enabled ? 'block' : 'none';
+            }
+        }
+
+        async function handleLecturerSigninSettingsSubmit(e) {
+            e.preventDefault();
+            if (!window.COLLEGE_SLUG) return;
+
+            const enabled = document.getElementById('lecturer-signin-enabled').checked;
+            const lat = document.getElementById('lecturer-signin-lat').value;
+            const lng = document.getElementById('lecturer-signin-lng').value;
+            const radius = document.getElementById('lecturer-signin-radius').value;
+
+            try {
+                const response = await fetch(`/api/${window.COLLEGE_SLUG}/admin/lecturer-signin/settings/`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': window.csrftoken
+                    },
+                    body: JSON.stringify({
+                        lecturer_signin_enabled: enabled,
+                        lecturer_signin_lat: lat ? parseFloat(lat) : null,
+                        lecturer_signin_lng: lng ? parseFloat(lng) : null,
+                        lecturer_signin_radius_m: radius ? parseInt(radius, 10) : null
+                    })
+                });
+
+                if (response.status === 403) {
+                    return;
+                }
+                const data = await response.json();
+                if (data.error) {
+                    showToast('error', data.error);
+                    return;
+                }
+                showToast('success', data.message || 'Settings saved successfully');
+                await loadLecturerSigninSettings();
+            } catch (error) {
+                showToast('error', 'Error saving lecturer sign-in settings');
+            }
+        }
+
+        // Lecturer Daily Sign-In (Dashboard Widget)
+        document.addEventListener('DOMContentLoaded', function() {
+            const signInBtn = document.getElementById('sign-in-btn');
+            const signOutBtn = document.getElementById('sign-out-btn');
+            if (!signInBtn || !signOutBtn) return;
+
+            const isLecturer = window.USER_ROLE === 'lecturer';
+            if (!isLecturer || !window.COLLEGE_SLUG) {
+                signInBtn.disabled = true;
+                signOutBtn.disabled = true;
+                return;
+            }
+
+            const setSignedInState = (signedIn) => {
+                signInBtn.classList.toggle('is-disabled', signedIn);
+                signOutBtn.classList.toggle('is-disabled', !signedIn);
+                signInBtn.dataset.signedIn = signedIn ? 'true' : 'false';
+            };
+
+            fetch(`/api/${window.COLLEGE_SLUG}/lecturer/signin/status/`, {
+                headers: { 'X-CSRFToken': window.csrftoken },
+                credentials: 'same-origin'
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    setSignedInState(!!data.signed_in_today);
+                }
+            })
+            .catch(() => {});
+
+            signInBtn.addEventListener('click', () => {
+                if (signInBtn.classList.contains('is-disabled')) {
+                    showToast('info', 'You are already signed in today.');
+                    return;
+                }
+                if (!navigator.geolocation) {
+                    showToast('error', 'Geolocation is not supported in this browser.');
+                    return;
+                }
+                signInBtn.classList.add('is-disabled');
+                navigator.geolocation.getCurrentPosition(async (position) => {
+                    const payload = {
+                        lat: position.coords.latitude,
+                        lng: position.coords.longitude,
+                        accuracy_m: Math.round(position.coords.accuracy || 0)
+                    };
+                    try {
+                        const response = await fetch(`/api/${window.COLLEGE_SLUG}/lecturer/signin/`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRFToken': window.csrftoken
+                            },
+                            credentials: 'same-origin',
+                            body: JSON.stringify(payload)
+                        });
+                        const data = await response.json();
+                        if (response.ok && data.success) {
+                            showToast('success', data.message || 'Signed in successfully');
+                            setSignedInState(true);
+                        } else {
+                            showToast('error', data.error || data.message || 'Sign-in failed');
+                            setSignedInState(false);
+                        }
+                    } catch (error) {
+                        showToast('error', 'Sign-in failed. Please try again.');
+                        setSignedInState(false);
+                    }
+                }, () => {
+                    showToast('error', 'Location permission denied.');
+                    setSignedInState(false);
+                }, {
+                    enableHighAccuracy: true,
+                    timeout: 10000,
+                    maximumAge: 0
+                });
+            });
+
+            signOutBtn.addEventListener('click', async () => {
+                if (signOutBtn.classList.contains('is-disabled')) {
+                    showToast('info', 'You are not signed in yet.');
+                    return;
+                }
+                signOutBtn.classList.add('is-disabled');
+                try {
+                    const response = await fetch(`/api/${window.COLLEGE_SLUG}/lecturer/signout/`, {
+                        method: 'POST',
+                        headers: { 'X-CSRFToken': window.csrftoken },
+                        credentials: 'same-origin'
+                    });
+                    const data = await response.json();
+                    if (response.ok && data.success) {
+                        showToast('success', data.message || 'Signed out for today');
+                        setSignedInState(false);
+                    } else {
+                        showToast('error', data.message || 'Sign-out failed');
+                        setSignedInState(true);
+                    }
+                } catch (error) {
+                    showToast('error', 'Sign-out failed. Please try again.');
+                    setSignedInState(true);
+                }
+            });
+        });
+
         // Report Template Mapping Functions
         async function loadReportTemplateMapping() {
             if (!window.COLLEGE_SLUG) return;
@@ -17871,6 +18242,8 @@
                                 loadGradingSystem();
                             } else if (activeTab.id === 'nominal-roll-top-tab' && typeof loadNominalRollSettings === 'function') {
                                 loadNominalRollSettings();
+                            } else if (activeTab.id === 'lecturer-signin-top-tab' && typeof loadLecturerSigninSettings === 'function') {
+                                loadLecturerSigninSettings();
                             } else if (activeTab.id === 'transcript-template-top-tab' && typeof loadTranscriptTemplate === 'function') {
                                 loadTranscriptTemplate();
                             }
@@ -20814,6 +21187,38 @@
                         switchAcademicConfigTab(tab);
                     }
                 });
+            });
+        });
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const toggle = document.getElementById('theme-toggle');
+            if (!toggle) return;
+
+            const icon = toggle.querySelector('i');
+            const label = toggle.querySelector('.theme-label');
+
+            const applyTheme = (theme) => {
+                const isLight = theme === 'light';
+                document.body.classList.toggle('light-mode', isLight);
+                if (icon) {
+                    icon.className = isLight ? 'fas fa-sun' : 'fas fa-moon';
+                }
+                if (label) {
+                    label.textContent = isLight ? 'Light' : 'Dark';
+                }
+            };
+
+            const savedTheme = localStorage.getItem('sc_theme');
+            if (savedTheme === 'light' || savedTheme === 'dark') {
+                applyTheme(savedTheme);
+            } else {
+                applyTheme('dark');
+            }
+
+            toggle.addEventListener('click', () => {
+                const nextTheme = document.body.classList.contains('light-mode') ? 'dark' : 'light';
+                localStorage.setItem('sc_theme', nextTheme);
+                applyTheme(nextTheme);
             });
         });
 
