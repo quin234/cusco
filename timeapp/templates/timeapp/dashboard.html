@@ -209,6 +209,106 @@
             border-left: 3px solid var(--primary-color);
         }
 
+        .manual-unit-controls {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+
+        .manual-unit-btn {
+            padding: 8px 14px;
+            background: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .manual-unit-btn:hover {
+            background: var(--primary-light);
+        }
+
+        .manual-unit-panel {
+            border: 1px solid var(--border-color);
+            background: var(--bg-primary);
+            border-radius: 8px;
+            padding: 12px;
+        }
+
+        .manual-unit-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
+            gap: 14px;
+        }
+
+        .manual-unit-panel-title {
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-secondary);
+            margin-bottom: 10px;
+        }
+
+        .manual-unit-search {
+            width: 100%;
+            padding: 8px 10px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            color: var(--text-primary);
+            font-size: 12px;
+            margin-bottom: 10px;
+        }
+
+        .manual-unit-list,
+        .manual-unit-selected {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+            gap: 8px;
+            max-height: 420px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+
+        .manual-unit-card {
+            padding: 8px 6px;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--text-primary);
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            user-select: none;
+        }
+
+        .manual-unit-card:hover {
+            border-color: var(--primary-light);
+            background: var(--bg-card-hover);
+        }
+
+        .manual-unit-card.selected {
+            border-color: var(--primary-color);
+            background: rgba(30, 64, 175, 0.12);
+            color: var(--primary-color);
+        }
+
+        .manual-unit-empty {
+            grid-column: 1 / -1;
+            padding: 24px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 12px;
+        }
+
         .year-semester-select {
             padding: 8px 12px;
             background: var(--bg-card-hover);
@@ -888,6 +988,32 @@
 
         .failed-unit-card:hover {
             background: rgba(220, 38, 38, 0.3);
+        }
+
+        .failed-unit-card.draggable {
+            cursor: grab;
+        }
+
+        .failed-unit-card.draggable:active {
+            cursor: grabbing;
+        }
+
+        .timetable-cell.drag-over {
+            outline: 2px dashed var(--primary-color);
+            outline-offset: -2px;
+            background: rgba(30, 64, 175, 0.1);
+        }
+
+        .unit-card-colored {
+            border-color: transparent;
+        }
+
+        .unit-card-manual {
+            box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.4);
+        }
+
+        .unit-card-failed {
+            box-shadow: inset 0 0 0 1px rgba(220, 38, 38, 0.35);
         }
 
         .failed-unit-tooltip {
@@ -1682,7 +1808,7 @@
             <div class="failed-units-columns">
                 <div class="failed-units-column">
                     <div class="failed-units-column-title">
-                        <span>Excluded Before Generation</span>
+                        <span>Excluded Units (Before Generation)</span>
                         <span class="failed-units-count" id="excludedUnitsCount">(0)</span>
                     </div>
                     <div class="failed-units-grid" id="excludedUnitsGrid">
@@ -1744,6 +1870,12 @@
             periodSource: 'course' // 'course' or 'unit'
         };
 
+        // Manual unit assignment state (front-end only)
+        let manualUnitSelection = [];
+        let manualUnitSourceList = [];
+        let manualUnitSearchTerm = '';
+        const unitColorMap = new Map();
+
         // API URLs - MUST BE DECLARED BEFORE FUNCTIONS THAT USE THEM
         const API_URLS = {
             courses: '{{ api_courses_url }}',
@@ -1756,6 +1888,8 @@
             unitTimesPerWeek: '{{ api_unit_times_per_week_url }}',
             generate: '{{ api_generate_url }}',
             getTimetable: '{{ api_get_timetable_url }}',
+            excludedUnits: '{{ api_excluded_units_url }}',
+            manualAssign: '{{ api_manual_assign_url }}',
             publish: '{{ api_publish_url }}',
             required: '{{ api_required_url }}'
         };
@@ -2087,7 +2221,7 @@
         const generateBtn = document.getElementById('generateBtn');
         generateBtn.addEventListener('click', async () => {
             // Check if user is registrar (backend check is also in place)
-            const isRegistrar = {% if user.is_registrar %}true{% else %}false{% endif %};
+            const isRegistrar = JSON.parse('{{ user.is_registrar|yesno:"true,false" }}');
             if (!isRegistrar) {
                 alert('Only users with Registrar role can generate timetables.');
                 return;
@@ -2704,6 +2838,7 @@
                         currentTimeSlots.forEach((time, timeIndex) => {
                             const td = document.createElement('td');
                             td.className = 'timetable-cell';
+                            attachManualDropHandlers(td, day, time);
                             // Add day-separator class to first time slot of each day
                             if (timeIndex === 0) {
                                 td.classList.add('day-separator');
@@ -2868,6 +3003,7 @@
                     const td = document.createElement('td');
                                 td.textContent = '';
                     td.className = 'timetable-cell';
+                    attachManualDropHandlers(td, day, time);
                                 // Add day-separator class to first time slot of each day
                                 if (timeIndex === 0) {
                                     td.classList.add('day-separator');
@@ -2886,7 +3022,26 @@
         function createFailedUnitCard(unit, category) {
             const card = document.createElement('div');
             card.className = 'failed-unit-card';
-            card.textContent = unit.unit_code || unit;
+            const unitCode = unit.unit_code || unit.code || unit;
+            const unitId = unit.unit_id || unit.id;
+            const unitKey = unitId || unitCode;
+            card.textContent = unitCode;
+            const categoryStyle = category === 'excluded' ? 'manual' : 'failed';
+            applyUnitCardColor(card, unitKey, categoryStyle);
+
+            if (category === 'excluded') {
+                card.classList.add('draggable');
+                card.draggable = true;
+                if (unitId) {
+                    card.dataset.unitId = unitId;
+                }
+
+                card.addEventListener('dragstart', (event) => {
+                    event.dataTransfer.effectAllowed = 'move';
+                    event.dataTransfer.setData('text/unit-id', unitId || unitCode);
+                    event.dataTransfer.setData('text/plain', unitId || unitCode);
+                });
+            }
             
             // Add tooltip with detailed info
             const tooltip = document.createElement('div');
@@ -2903,9 +3058,9 @@
             
             // Unit info
             if (unit.unit_name) {
-                tooltipContent += `<div class="failed-unit-tooltip-item"><span class="failed-unit-tooltip-label">Unit:</span> ${unit.unit_code} - ${unit.unit_name}</div>`;
+                tooltipContent += `<div class="failed-unit-tooltip-item"><span class="failed-unit-tooltip-label">Unit:</span> ${unitCode} - ${unit.unit_name}</div>`;
             } else {
-                tooltipContent += `<div class="failed-unit-tooltip-item"><span class="failed-unit-tooltip-label">Unit:</span> ${unit.unit_code}</div>`;
+                tooltipContent += `<div class="failed-unit-tooltip-item"><span class="failed-unit-tooltip-label">Unit:</span> ${unitCode}</div>`;
             }
             
             // Course info
@@ -2983,6 +3138,254 @@
             }
         }
 
+        function getUnitDisplayCode(unit) {
+            return unit?.code || unit?.unit_code || unit?.unitCode || 'UNIT';
+        }
+
+        function getUnitKey(unit) {
+            return unit?.id || unit?.unit_id || getUnitDisplayCode(unit);
+        }
+
+        function getUnitColor(unitKey) {
+            if (!unitColorMap.has(unitKey)) {
+                let hash = 0;
+                const keyString = String(unitKey);
+                for (let i = 0; i < keyString.length; i++) {
+                    hash = (hash * 31 + keyString.charCodeAt(i)) >>> 0;
+                }
+                const hue = hash % 360;
+                unitColorMap.set(unitKey, {
+                    background: `hsla(${hue}, 55%, 85%, 0.35)`,
+                    text: `hsl(${hue}, 45%, 32%)`,
+                    border: `hsla(${hue}, 50%, 55%, 0.4)`
+                });
+            }
+            return unitColorMap.get(unitKey);
+        }
+
+        function applyUnitCardColor(card, unitKey, category) {
+            const colors = getUnitColor(unitKey);
+            card.style.background = colors.background;
+            card.style.color = colors.text;
+            card.style.borderColor = colors.border;
+            card.classList.add('unit-card-colored');
+            if (category === 'manual') {
+                card.classList.add('unit-card-manual');
+            } else if (category === 'failed') {
+                card.classList.add('unit-card-failed');
+            }
+        }
+
+        function syncManualSelectionFromExcluded() {
+            manualUnitSelection = excludedUnitsList.map(unit => ({
+                id: unit.unit_id,
+                unit_id: unit.unit_id,
+                code: unit.unit_code,
+                unit_code: unit.unit_code
+            }));
+        }
+
+        async function fetchExcludedUnitsForYearSemester(year, semester) {
+            if (!year || !semester) {
+                excludedUnitsList = [];
+                syncManualSelectionFromExcluded();
+                return;
+            }
+            
+            try {
+                const response = await fetch(
+                    `${API_URLS.excludedUnits}?academic_year=${encodeURIComponent(year)}&semester=${semester}`,
+                    {
+                        headers: { 'X-CSRFToken': getCookie('csrftoken') }
+                    }
+                );
+                const data = await response.json();
+                if (data.success) {
+                    excludedUnitsList = data.excluded_units || [];
+                    timetableState.timetableId = data.timetable_id || timetableState.timetableId;
+                    syncManualSelectionFromExcluded();
+                    updateFailedUnits();
+                }
+            } catch (error) {
+                console.error('Failed to fetch excluded units:', error);
+            }
+        }
+
+        async function addUnitToExcluded(unit) {
+            const yearSelect = document.getElementById('academicYearSelect');
+            const semesterSelect = document.getElementById('semesterSelect');
+            const academicYear = yearSelect?.value;
+            const semester = semesterSelect?.value;
+            
+            try {
+                const response = await fetch(API_URLS.excludedUnits, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({
+                        academic_year: academicYear,
+                        semester: semester,
+                        unit_id: unit.id || unit.unit_id
+                    })
+                });
+                const data = await response.json();
+                if (data.success) {
+                    excludedUnitsList = data.excluded_units || [];
+                    timetableState.timetableId = data.timetable_id || timetableState.timetableId;
+                    syncManualSelectionFromExcluded();
+                    renderManualSelectedUnits();
+                    renderManualUnitList();
+                    updateFailedUnits();
+                } else {
+                    showToast(data.error || 'Failed to exclude unit', 'error');
+                }
+            } catch (error) {
+                showToast(error.message || 'Failed to exclude unit', 'error');
+            }
+        }
+
+        async function assignExcludedUnitToSlot(unitId, day, timeSlot) {
+            const yearSelect = document.getElementById('academicYearSelect');
+            const semesterSelect = document.getElementById('semesterSelect');
+            const academicYear = yearSelect?.value;
+            const semester = semesterSelect?.value;
+            
+            try {
+                const response = await fetch(API_URLS.manualAssign, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({
+                        timetable_id: timetableState.timetableId,
+                        academic_year: academicYear,
+                        semester: semester,
+                        unit_id: unitId,
+                        day: day,
+                        time_slot: timeSlot
+                    })
+                });
+                const data = await response.json();
+                if (data.success) {
+                    generatedTimetable = data.timetable || generatedTimetable;
+                    excludedUnitsList = data.excluded_units || excludedUnitsList;
+                    updateTimetableGrid();
+                    updateFailedUnits();
+                    showToast('Manual assignment saved', 'success');
+                } else {
+                    showToast(data.error || 'Failed to assign unit', 'error');
+                }
+            } catch (error) {
+                showToast(error.message || 'Failed to assign unit', 'error');
+            }
+        }
+
+        function attachManualDropHandlers(cell, day, timeSlot) {
+            cell.dataset.day = day;
+            cell.dataset.time = timeSlot;
+            
+            cell.addEventListener('dragover', (event) => {
+                event.preventDefault();
+                cell.classList.add('drag-over');
+            });
+            
+            cell.addEventListener('dragleave', () => {
+                cell.classList.remove('drag-over');
+            });
+            
+            cell.addEventListener('drop', (event) => {
+                event.preventDefault();
+                cell.classList.remove('drag-over');
+                const unitId = event.dataTransfer.getData('text/unit-id') || event.dataTransfer.getData('text/plain');
+                if (unitId) {
+                    assignExcludedUnitToSlot(unitId, day, timeSlot);
+                }
+            });
+        }
+
+        function renderManualUnitList() {
+            const list = document.getElementById('manualUnitList');
+            if (!list) return;
+
+            const filter = manualUnitSearchTerm.trim().toLowerCase();
+            const filtered = manualUnitSourceList.filter(unit => {
+                const code = getUnitDisplayCode(unit).toLowerCase();
+                return !filter || code.includes(filter);
+            });
+
+            list.innerHTML = '';
+            if (filtered.length === 0) {
+                list.innerHTML = '<div class="manual-unit-empty">No units match the search.</div>';
+                return;
+            }
+
+            filtered.forEach(unit => {
+                const card = document.createElement('div');
+                card.className = 'manual-unit-card';
+                card.textContent = getUnitDisplayCode(unit);
+                const key = getUnitKey(unit);
+                const isSelected = manualUnitSelection.some(selected => getUnitKey(selected) === key);
+                if (isSelected) {
+                    card.classList.add('selected');
+                }
+
+                card.addEventListener('dblclick', () => {
+                    if (!manualUnitSelection.some(selected => getUnitKey(selected) === key)) {
+                        addUnitToExcluded(unit);
+                    }
+                });
+
+                list.appendChild(card);
+            });
+        }
+
+        function renderManualSelectedUnits() {
+            const selectedPanel = document.getElementById('manualUnitSelected');
+            if (!selectedPanel) return;
+
+            selectedPanel.innerHTML = '';
+            if (manualUnitSelection.length === 0) {
+                selectedPanel.innerHTML = '<div class="manual-unit-empty">Double-click a unit to add it here.</div>';
+                return;
+            }
+
+            manualUnitSelection.forEach(unit => {
+                const card = document.createElement('div');
+                const unitKey = getUnitKey(unit);
+                card.className = 'manual-unit-card selected';
+                card.textContent = getUnitDisplayCode(unit);
+                applyUnitCardColor(card, unitKey, 'manual');
+                selectedPanel.appendChild(card);
+            });
+        }
+
+        function setupManualUnitAssignment(units) {
+            manualUnitSourceList = Array.isArray(units) ? units : [];
+            manualUnitSearchTerm = '';
+
+            const toggleBtn = document.getElementById('manualUnitToggleBtn');
+            const panel = document.getElementById('manualUnitPanel');
+            const searchInput = document.getElementById('manualUnitSearch');
+
+            if (!toggleBtn || !panel || !searchInput) return;
+
+            toggleBtn.addEventListener('click', () => {
+                const isHidden = panel.style.display === 'none' || panel.style.display === '';
+                panel.style.display = isHidden ? 'block' : 'none';
+            });
+
+            searchInput.addEventListener('input', () => {
+                manualUnitSearchTerm = searchInput.value || '';
+                renderManualUnitList();
+            });
+
+            renderManualUnitList();
+            renderManualSelectedUnits();
+        }
+
         // Dialog Management
         const dialogOverlay = document.getElementById('dialogOverlay');
         const dialogTitle = document.getElementById('dialogTitle');
@@ -3014,6 +3417,8 @@
             // Get current academic year for fetching study units
             const yearSelect = document.getElementById('academicYearSelect');
             const selectedYear = yearSelect ? yearSelect.value : '';
+            const semesterSelect = document.getElementById('semesterSelect');
+            const selectedSemester = semesterSelect ? parseInt(semesterSelect.value) : null;
 
             // Load timetable units from study section
             let timetableUnitsList = [];
@@ -3027,6 +3432,9 @@
             } catch (error) {
                 console.error('Failed to load timetable units:', error);
             }
+
+            await fetchExcludedUnitsForYearSemester(selectedYear, selectedSemester);
+            syncManualSelectionFromExcluded();
 
             const content = `
                 <div style="display: flex; flex-direction: column; height: 100%;">
@@ -3087,6 +3495,31 @@
 
                         <!-- Timetable Units Content -->
                         <div id="settingsContentTimetableUnits" style="display: ${settingsActiveTab === 'timetableUnits' ? 'block' : 'none'};">
+                            <div class="settings-form-group">
+                                <label class="settings-form-label" style="font-size: 16px; margin-bottom: 8px;">
+                                    Manual Unit Assignment
+                                </label>
+                                <div class="manual-unit-controls">
+                                    <button class="manual-unit-btn" id="manualUnitToggleBtn">
+                                        <i class="fas fa-plus" style="margin-right: 6px;"></i>
+                                        Add Unit to Timetable
+                                    </button>
+                                </div>
+                                <div class="manual-unit-panel" id="manualUnitPanel" style="display: none;">
+                                    <div class="manual-unit-layout">
+                                        <div>
+                                            <div class="manual-unit-panel-title">All Units</div>
+                                            <input type="text" id="manualUnitSearch" class="manual-unit-search" placeholder="Search unit code..." />
+                                            <div id="manualUnitList" class="manual-unit-list"></div>
+                                        </div>
+                                        <div>
+                                            <div class="manual-unit-panel-title">Selected Units</div>
+                                            <div id="manualUnitSelected" class="manual-unit-selected"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
                             <div class="settings-form-group">
                                 <label class="settings-form-label" style="font-size: 16px; margin-bottom: 16px;">
                                     Timetable Units (${timetableUnitsList.length} units from Study Section)
@@ -3171,6 +3604,8 @@
                         });
                     });
                 });
+
+                setupManualUnitAssignment(timetableUnitsList);
             }, 100);
         }
 

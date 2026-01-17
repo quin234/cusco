@@ -7,20 +7,28 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 from education.middleware import college_required
 from education.models import CollegeCourse, CollegeUnit, CollegeCourseUnit, Student, CustomUser, College, StudentSemesterSignIn
-from .models import TimeAppTimeConfig, TimeAppClassroom, TimeAppTimetable, TimeAppUnitClassroom, TimeAppUnitConfig
+from .models import (
+    TimeAppTimeConfig,
+    TimeAppClassroom,
+    TimeAppTimetable,
+    TimeAppUnitClassroom,
+    TimeAppUnitConfig,
+    TimeAppExcludedUnit,
+    TimeAppManualAssignment,
+)
 import json
 from collections import defaultdict
 
 
-def get_eligible_semesters_for_student(year, semester):
+def get_eligible_semesters_for_student(year, semester, semesters_per_year=3):
     """
     Get eligible semesters for a student for timetable generation / display.
 
     Rules:
     - Always include current semester (Year Y, Semester S)
-    - Include at most one previous semester within the same year:
+    - Include at most one previous semester:
       - If S > 1 → include (Year Y, Semester S-1)
-      - If S = 1 → include ONLY (Year Y, Semester 1) (no cross-year carry)
+      - If S = 1 and Year > 1 → include (Year Y-1, Semester last)
 
     Returns: List of tuples (year_of_study, semester)
     """
@@ -29,10 +37,18 @@ def get_eligible_semesters_for_student(year, semester):
     # Always include current semester
     eligible.append((year, semester))
     
-    # Include immediate previous semester
+    # OLD LOGIC (COMMENTED - KEPT FOR REFERENCE):
+    # # Include immediate previous semester
+    # if semester > 1:
+    #     # Previous semester in same year
+    #     eligible.append((year, semester - 1))
+
+    # NEW LOGIC: Include immediate previous semester
     if semester > 1:
-        # Previous semester in same year
         eligible.append((year, semester - 1))
+    elif year > 1:
+        # If semester 1, include previous year's last semester
+        eligible.append((year - 1, semesters_per_year))
     
     return eligible
 
@@ -46,7 +62,8 @@ def resolve_units_for_student_new_logic(college, student, academic_year):
     """
     eligible_semesters = get_eligible_semesters_for_student(
         student.year_of_study,
-        student.current_semester
+        student.current_semester,
+        college.semesters_per_year or 3
     )
     
     # Fetch course units for all eligible semesters
@@ -68,6 +85,95 @@ def resolve_units_for_student_new_logic(college, student, academic_year):
             eligible_units.append(course_unit)
     
     return eligible_units
+
+
+def get_or_create_draft_timetable(college, academic_year, semester):
+    timetable, _ = TimeAppTimetable.objects.get_or_create(
+        college=college,
+        academic_year=academic_year,
+        semester=semester,
+        status='draft',
+        defaults={
+            'timetable_data': {},
+            'failed_units': [],
+            'days': [],
+            'time_slots': []
+        }
+    )
+    return timetable
+
+
+def get_study_unit_context(college, academic_year, unit_id):
+    """Return course/semester context for a unit based on STUDY dataset eligibility."""
+    students_signed_in = StudentSemesterSignIn.objects.filter(
+        academic_year=academic_year,
+        student__college=college,
+        student__status='active'
+    ).select_related('student', 'student__course').distinct()
+
+    selected_course_unit = None
+    course_map = {}
+    for sign_in in students_signed_in:
+        student = sign_in.student
+        if not student.course:
+            continue
+        eligible_course_units = resolve_units_for_student_new_logic(college, student, academic_year)
+        for course_unit in eligible_course_units:
+            if course_unit.unit_id != unit_id:
+                continue
+            if not selected_course_unit:
+                selected_course_unit = course_unit
+            course_map[student.course.id] = {
+                'course_id': student.course.id,
+                'course_name': student.course.name,
+                'course_code': student.course.code
+            }
+
+    if not selected_course_unit:
+        return None
+
+    return {
+        'course_unit': selected_course_unit,
+        'courses': list(course_map.values()),
+        'year_of_study': selected_course_unit.year_of_study,
+        'semester': selected_course_unit.semester
+    }
+
+
+def build_excluded_units_payload(timetable):
+    manual_units = TimeAppExcludedUnit.objects.filter(timetable=timetable).select_related('unit')
+    manual_payload = [
+        {
+            'unit_id': item.unit_id,
+            'unit_code': item.unit.code,
+            'unit_name': item.unit.name,
+            'reason': 'Manually excluded',
+            'category': 'excluded'
+        }
+        for item in manual_units
+    ]
+
+    failed_units = timetable.failed_units or []
+    auto_excluded = [u for u in failed_units if u.get('category') == 'excluded']
+
+    combined = {}
+    for unit in manual_payload + auto_excluded:
+        key = unit.get('unit_id') or unit.get('unit_code')
+        if key not in combined:
+            combined[key] = unit
+    return list(combined.values())
+
+
+def build_course_conflict_set(entries):
+    course_codes = set()
+    for entry in entries:
+        if entry.get('course_code'):
+            course_codes.add(entry['course_code'])
+        for course in entry.get('courses') or []:
+            code = course.get('course_code')
+            if code:
+                course_codes.add(code)
+    return course_codes
 
 
 @login_required
@@ -1005,6 +1111,10 @@ def api_generate_timetable(request):
         excluded_units = []  # Track units excluded before generation
         unit_to_courses = defaultdict(list)  # Track which courses share each unit key
         processed_unit_keys = set()  # Track unit keys already processed (to handle shared units)
+
+        manual_excluded_unit_ids = set(
+            TimeAppExcludedUnit.objects.filter(timetable=timetable_obj).values_list('unit_id', flat=True)
+        )
         
         # Process each unit from STUDY dataset (already filtered by new semester resolution logic)
         for study_unit_data in study_units:
@@ -1024,6 +1134,20 @@ def api_generate_timetable(request):
                         })
                 continue
             
+            # Check if unit is manually excluded
+            if unit.id in manual_excluded_unit_ids:
+                excluded_units.append({
+                    'unit_id': unit.id,
+                    'unit_code': unit.code,
+                    'unit_name': unit.name,
+                    'course_code': study_unit_data['courses'][0].code if study_unit_data['courses'] else 'N/A',
+                    'course_name': study_unit_data['courses'][0].name if study_unit_data['courses'] else 'N/A',
+                    'reason': 'Manually excluded',
+                    'category': 'excluded'
+                })
+                processed_unit_keys.add(unit_key)
+                continue
+
             # Check if unit has teacher assigned
             if not unit.assigned_lecturer:
                 excluded_units.append({
@@ -1137,6 +1261,49 @@ def api_generate_timetable(request):
         classroom_schedule = defaultdict(set)  # Track classroom time slots: {classroom_id: {(day, time)}}
         course_schedule = defaultdict(set)  # Track course time slots: {course_id: {(day, time)}}
         unit_assignments = {}  # Track where each unit is assigned: {unit_key: (day, time)}
+
+        # Apply manual assignments before auto-generation
+        manual_assignments = TimeAppManualAssignment.objects.filter(
+            timetable=timetable_obj
+        ).select_related('unit', 'classroom')
+
+        for assignment in manual_assignments:
+            unit = assignment.unit
+            if not unit or not unit.assigned_lecturer:
+                continue
+            if assignment.day not in timetable_data or assignment.time_slot not in timetable_data[assignment.day]:
+                continue
+
+            context = get_study_unit_context(college, current_academic_year, unit.id)
+            if not context:
+                continue
+
+            courses_list = context['courses'] or []
+            primary_course = courses_list[0] if courses_list else None
+            teacher = unit.assigned_lecturer
+            classroom = assignment.classroom
+
+            timetable_data[assignment.day][assignment.time_slot].append({
+                'unit_code': unit.code,
+                'unit_name': unit.name,
+                'teacher_id': teacher.id,
+                'teacher_name': f"{teacher.first_name} {teacher.last_name}".strip() or teacher.username,
+                'teacher_username': teacher.username,
+                'course_code': primary_course['course_code'] if primary_course else 'N/A',
+                'course_name': primary_course['course_name'] if primary_course else 'N/A',
+                'courses': [{'course_code': c['course_code'], 'course_name': c['course_name']} for c in courses_list],
+                'classroom_name': classroom.name if classroom else None,
+                'classroom_id': classroom.id if classroom else None,
+                'year_of_study': context['year_of_study'],
+                'semester': context['semester'],
+                'manual': True
+            })
+
+            teacher_schedule[teacher.id].add((assignment.day, assignment.time_slot))
+            if classroom:
+                classroom_schedule[classroom.id].add((assignment.day, assignment.time_slot))
+            for course in courses_list:
+                course_schedule[course['course_id']].add((assignment.day, assignment.time_slot))
         
         # Collect all units and expand based on times_per_week
         # Each unit should appear times_per_week number of times in the timetable
@@ -1403,6 +1570,15 @@ def api_generate_timetable(request):
             logger = logging.getLogger(__name__)
             logger.warning(f"Timetable validation found conflicts: {validation_errors}")
         
+        # Ensure manual exclusions are present even if unit not in study dataset
+        for manual_item in build_excluded_units_payload(timetable_obj):
+            if not any(
+                manual_item.get('unit_id') == existing.get('unit_id')
+                for existing in excluded_units
+                if existing.get('unit_id') is not None
+            ):
+                excluded_units.append(manual_item)
+
         # Save timetable to database
         # Combine excluded_units and failed_units for storage (both have category field to distinguish them)
         all_failed_units = excluded_units + failed_units
@@ -1506,8 +1682,11 @@ def api_get_timetable(request):
         if timetable:
             # Separate excluded units from failed units based on category
             failed_units = timetable.failed_units or []
-            excluded_units = [u for u in failed_units if u.get('category') == 'excluded']
-            failed_after_generation = [u for u in failed_units if u.get('category') == 'failed_after_generation' or not u.get('category')]
+            excluded_units = build_excluded_units_payload(timetable)
+            failed_after_generation = [
+                u for u in failed_units
+                if u.get('category') == 'failed_after_generation' or not u.get('category')
+            ]
             
             response_data = {
                 'success': True,
@@ -1548,6 +1727,257 @@ def api_get_timetable(request):
             'error': str(e),
             'traceback': traceback.format_exc()
         }, status=500)
+
+
+@login_required
+@college_required
+@require_http_methods(["GET", "POST"])
+def api_excluded_units(request):
+    """Get or update manually excluded units for a timetable"""
+    college = request.user.college
+    if request.method == "GET":
+        academic_year = request.GET.get('academic_year') or college.current_academic_year
+        semester = request.GET.get('semester') or college.current_semester or 1
+        data = {}
+    else:
+        if not request.user.is_registrar():
+            return JsonResponse({
+                'success': False,
+                'error': 'Only users with Registrar role can manage excluded units.'
+            }, status=403)
+
+        try:
+            data = json.loads(request.body)
+        except (json.JSONDecodeError, AttributeError):
+            data = {}
+        academic_year = data.get('academic_year') or college.current_academic_year
+        semester = data.get('semester') or college.current_semester or 1
+
+    try:
+        semester = int(semester)
+    except (ValueError, TypeError):
+        semester = 1
+
+    timetable = get_or_create_draft_timetable(college, academic_year, semester)
+
+    if request.method == "POST":
+        unit_ids = data.get('unit_ids') or []
+        single_unit_id = data.get('unit_id')
+        if single_unit_id:
+            unit_ids.append(single_unit_id)
+
+        if not unit_ids:
+            return JsonResponse({
+                'success': False,
+                'error': 'unit_id or unit_ids is required'
+            }, status=400)
+
+        units = CollegeUnit.objects.filter(college=college, id__in=unit_ids)
+        for unit in units:
+            TimeAppExcludedUnit.objects.get_or_create(
+                timetable=timetable,
+                unit=unit,
+                defaults={'created_by': request.user}
+            )
+
+        from django.core.cache import cache
+        cache.delete(f'timetable:{college.id}:{academic_year}:{semester}')
+
+    return JsonResponse({
+        'success': True,
+        'excluded_units': build_excluded_units_payload(timetable),
+        'timetable_id': timetable.id
+    })
+
+
+@login_required
+@college_required
+@require_http_methods(["POST"])
+def api_manual_assignment(request):
+    """Manually assign an excluded unit to a timetable slot with validation"""
+    if not request.user.is_registrar():
+        return JsonResponse({
+            'success': False,
+            'error': 'Only users with Registrar role can assign manual units.'
+        }, status=403)
+
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, AttributeError):
+        data = {}
+
+    college = request.user.college
+    timetable_id = data.get('timetable_id')
+    academic_year = data.get('academic_year') or college.current_academic_year
+    semester = data.get('semester') or college.current_semester or 1
+    unit_id = data.get('unit_id')
+    day = data.get('day')
+    time_slot = data.get('time_slot')
+
+    if not unit_id or not day or not time_slot:
+        return JsonResponse({
+            'success': False,
+            'error': 'unit_id, day, and time_slot are required'
+        }, status=400)
+
+    try:
+        semester = int(semester)
+    except (ValueError, TypeError):
+        semester = 1
+
+    if timetable_id:
+        timetable = TimeAppTimetable.objects.filter(
+            id=timetable_id,
+            college=college
+        ).first()
+    else:
+        timetable = get_or_create_draft_timetable(college, academic_year, semester)
+
+    if not timetable:
+        return JsonResponse({
+            'success': False,
+            'error': 'Timetable not found'
+        }, status=404)
+
+    if timetable.status == 'published':
+        return JsonResponse({
+            'success': False,
+            'error': 'Published timetables cannot be manually edited.'
+        }, status=400)
+
+    unit = CollegeUnit.objects.filter(college=college, id=unit_id).first()
+    if not unit:
+        return JsonResponse({
+            'success': False,
+            'error': 'Unit not found'
+        }, status=404)
+
+    if not TimeAppExcludedUnit.objects.filter(timetable=timetable, unit=unit).exists():
+        return JsonResponse({
+            'success': False,
+            'error': 'Unit must be excluded before manual assignment.'
+        }, status=400)
+
+    if not unit.assigned_lecturer:
+        return JsonResponse({
+            'success': False,
+            'error': 'Unit has no assigned lecturer.'
+        }, status=400)
+
+    context = get_study_unit_context(college, academic_year, unit.id)
+    if not context:
+        return JsonResponse({
+            'success': False,
+            'error': 'Unit is not eligible for the selected academic year.'
+        }, status=400)
+
+    time_config, _ = TimeAppTimeConfig.objects.get_or_create(college=college)
+    valid_days = time_config.days or ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
+    valid_slots = [
+        slot.get('start_time', slot.get('startTime', '08:00'))
+        for slot in (time_config.time_slots or [])
+    ]
+    if not valid_slots:
+        valid_slots = [f"{hour:02d}:00" for hour in range(8, 18)]
+
+    if day not in valid_days or time_slot not in valid_slots:
+        return JsonResponse({
+            'success': False,
+            'error': 'Invalid day or time slot.'
+        }, status=400)
+
+    timetable_data = timetable.timetable_data or {}
+    timetable_data.setdefault(day, {}).setdefault(time_slot, [])
+    slot_entries = timetable_data[day][time_slot]
+
+    teacher_id = unit.assigned_lecturer.id
+    for entry in slot_entries:
+        if entry.get('teacher_id') == teacher_id:
+            return JsonResponse({
+                'success': False,
+                'error': 'Teacher conflict for selected slot.'
+            }, status=400)
+
+    unit_course_codes = {c['course_code'] for c in context['courses']}
+    existing_course_codes = build_course_conflict_set(slot_entries)
+    if unit_course_codes & existing_course_codes:
+        return JsonResponse({
+            'success': False,
+            'error': 'Course conflict for selected slot.'
+        }, status=400)
+
+    classrooms = list(TimeAppClassroom.objects.filter(college=college).order_by('name'))
+    allowed_classroom_assignments = TimeAppUnitClassroom.objects.filter(
+        unit=unit,
+        classroom__college=college
+    ).select_related('classroom')
+    allowed_classrooms = [assignment.classroom for assignment in allowed_classroom_assignments] or classrooms
+
+    occupied_classroom_ids = {entry.get('classroom_id') for entry in slot_entries if entry.get('classroom_id')}
+    available_classroom = None
+    for classroom in allowed_classrooms:
+        if classroom.id not in occupied_classroom_ids:
+            available_classroom = classroom
+            break
+
+    if not available_classroom:
+        return JsonResponse({
+            'success': False,
+            'error': 'No available classroom for selected slot.'
+        }, status=400)
+
+    manual_assignment, created = TimeAppManualAssignment.objects.get_or_create(
+        timetable=timetable,
+        unit=unit,
+        day=day,
+        time_slot=time_slot,
+        defaults={
+            'classroom': available_classroom,
+            'created_by': request.user
+        }
+    )
+    if not created and manual_assignment.classroom_id != available_classroom.id:
+        manual_assignment.classroom = available_classroom
+        manual_assignment.created_by = request.user
+        manual_assignment.save()
+
+    primary_course = context['courses'][0] if context['courses'] else None
+    manual_entry = {
+        'unit_code': unit.code,
+        'unit_name': unit.name,
+        'teacher_id': teacher_id,
+        'teacher_name': f"{unit.assigned_lecturer.first_name} {unit.assigned_lecturer.last_name}".strip() or unit.assigned_lecturer.username,
+        'teacher_username': unit.assigned_lecturer.username,
+        'course_code': primary_course['course_code'] if primary_course else 'N/A',
+        'course_name': primary_course['course_name'] if primary_course else 'N/A',
+        'courses': [{'course_code': c['course_code'], 'course_name': c['course_name']} for c in context['courses']],
+        'classroom_name': available_classroom.name if available_classroom else None,
+        'classroom_id': available_classroom.id if available_classroom else None,
+        'year_of_study': context['year_of_study'],
+        'semester': context['semester'],
+        'manual': True
+    }
+
+    if not any(
+        entry.get('unit_code') == unit.code and entry.get('teacher_id') == teacher_id
+        for entry in slot_entries
+    ):
+        slot_entries.append(manual_entry)
+
+    timetable.timetable_data = timetable_data
+    timetable.days = valid_days
+    timetable.time_slots = time_config.time_slots or timetable.time_slots
+    timetable.save()
+
+    from django.core.cache import cache
+    cache.delete(f'timetable:{college.id}:{academic_year}:{semester}')
+
+    return JsonResponse({
+        'success': True,
+        'timetable': timetable.timetable_data,
+        'excluded_units': build_excluded_units_payload(timetable),
+        'timetable_id': timetable.id
+    })
 
 
 @login_required

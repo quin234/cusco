@@ -1,5 +1,6 @@
 from django.db import models
 from django.core.validators import MinValueValidator, MaxValueValidator
+from django.conf import settings
 from education.models import College, CollegeUnit
 
 
@@ -124,3 +125,47 @@ class TimeAppUnitClassroom(models.Model):
     
     def __str__(self):
         return f"{self.unit.code} - {self.classroom.name}"
+
+
+class TimeAppExcludedUnit(models.Model):
+    """Units manually excluded before timetable generation"""
+    timetable = models.ForeignKey(TimeAppTimetable, on_delete=models.CASCADE, related_name='excluded_units')
+    unit = models.ForeignKey(CollegeUnit, on_delete=models.CASCADE, related_name='timeapp_exclusions')
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        db_table = 'timeapp_excluded_units'
+        unique_together = [['timetable', 'unit']]
+        indexes = [
+            models.Index(fields=['timetable', 'unit']),
+        ]
+        verbose_name = 'Time App Excluded Unit'
+        verbose_name_plural = 'Time App Excluded Units'
+    
+    def __str__(self):
+        return f"{self.timetable} - {self.unit.code} (Excluded)"
+
+
+class TimeAppManualAssignment(models.Model):
+    """Manual assignments of units to timetable slots"""
+    timetable = models.ForeignKey(TimeAppTimetable, on_delete=models.CASCADE, related_name='manual_assignments')
+    unit = models.ForeignKey(CollegeUnit, on_delete=models.CASCADE, related_name='timeapp_manual_assignments')
+    day = models.CharField(max_length=20)
+    time_slot = models.CharField(max_length=20)
+    classroom = models.ForeignKey(TimeAppClassroom, on_delete=models.SET_NULL, null=True, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'timeapp_manual_assignments'
+        indexes = [
+            models.Index(fields=['timetable', 'day', 'time_slot']),
+            models.Index(fields=['timetable', 'unit']),
+        ]
+        verbose_name = 'Time App Manual Assignment'
+        verbose_name_plural = 'Time App Manual Assignments'
+    
+    def __str__(self):
+        return f"{self.timetable} - {self.unit.code} @ {self.day} {self.time_slot}"

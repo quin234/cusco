@@ -176,9 +176,9 @@
         .classtime-table th,
         .classtime-table td {
             border: 1px solid #e5e7eb;
-            padding: 6px;
+            padding: 5px;
             vertical-align: top;
-            min-width: 90px;
+            min-width: 84px;
         }
 
         .classtime-table th {
@@ -188,11 +188,21 @@
             text-align: center;
         }
 
+        .classtime-time-cell {
+            background: #f9fafb;
+            font-weight: 600;
+            min-width: 96px;
+        }
+
+        .classtime-cell {
+            text-align: left;
+        }
+
         .classtime-entry {
             display: flex;
             flex-direction: column;
             gap: 2px;
-            padding: 4px 6px;
+            padding: 4px 5px;
             border-radius: 6px;
             background: #f8fafc;
             border-left: 3px solid var(--primary-color, #1e40af);
@@ -208,9 +218,19 @@
             color: var(--primary-color, #1e40af);
         }
 
+        .classtime-unit-name {
+            font-size: 10px;
+            color: #374151;
+        }
+
         .classtime-classroom {
             font-size: 10px;
             color: #4b5563;
+        }
+
+        .classtime-meta {
+            font-size: 10px;
+            color: #6b7280;
         }
         @media (max-width: 768px) {
             .top-nav-menu {
@@ -3459,6 +3479,13 @@
     </style>
 </head>
 <body class="dashboard-page">
+    <div id="mytimeMeta"
+         data-user-id="{{ user.id|default:0 }}"
+         data-username="{{ user.username|escapejs }}"
+         data-full-name="{{ user.get_full_name|default:user.username|escapejs }}"
+         data-academic-year="{{ college.current_academic_year|default:'' }}"
+         data-semester="{{ college.current_semester|default:1 }}"
+         style="display: none;"></div>
     <!-- Top Navigation Bar -->
     <nav class="top-navbar">
         <div class="navbar-content">
@@ -3542,6 +3569,7 @@
                     <span>Time</span>
                 </a>
             </li>
+            {% comment %}
             <li class="top-nav-menu-item classtime-item" onmouseenter="loadClasstimePreview()">
                 <a href="#" class="top-nav-menu-link" id="classtimeLink">
                     <i class="fas fa-calendar-day"></i>
@@ -3557,6 +3585,7 @@
                     </div>
                 </div>
             </li>
+            {% endcomment %}
             <li class="top-nav-menu-item">
                 <a href="#" class="top-nav-menu-link" data-section="exams-section">
                     <i class="fas fa-clipboard-check"></i>
@@ -3620,24 +3649,28 @@
                         <span>Units</span>
                     </a>
                 </li>
+                {% if user.role == 'principal' or user.role == 'registrar' or user.role == 'reception' %}
                 <li class="nav-item" data-section="lecturers-section">
                     <a href="#" class="nav-link" data-section="lecturers-section">
                         <i class="fas fa-chalkboard-teacher"></i>
                         <span>Lecturers</span>
                     </a>
                 </li>
+                {% endif %}
                 <li class="nav-item" data-section="timetable-section" style="display: none;">
                     <a href="#" class="nav-link" data-section="timetable-section">
                         <i class="fas fa-calendar-alt"></i>
                         <span>Timetable</span>
                     </a>
                 </li>
+                {% comment %}
                 <li class="nav-item" data-section="mytime-section">
                     <a href="#" class="nav-link" data-section="mytime-section">
                         <i class="fas fa-clock"></i>
                         <span>MYTIME</span>
                     </a>
                 </li>
+                {% endcomment %}
                 <li class="nav-item" data-section="settings-section">
                     <a href="#" class="nav-link" data-section="settings-section">
                         <i class="fas fa-cog"></i>
@@ -4105,6 +4138,7 @@
         </div>
 
         <!-- Lecturers Section -->
+        {% if user.role == 'principal' or user.role == 'registrar' or user.role == 'reception' %}
         <div class="content-section" id="lecturers-section">
             <div class="page-header">
                 <h1 class="page-title">Lecturers</h1>
@@ -4132,6 +4166,7 @@
                 </div>
             </div>
         </div>
+        {% endif %}
 
         <!-- Exams & Results Section -->
         <div class="content-section" id="exams-section">
@@ -4544,6 +4579,8 @@
         </div>
 
         <!-- Timetable Section -->
+        {% comment %}
+        {% comment %}
         <div class="content-section" id="mytime-section">
             <div class="page-header">
                 <h1 class="page-title">MYTIME</h1>
@@ -4569,6 +4606,7 @@
                 </div>
             </div>
         </div>
+        {% endcomment %}
 
         <div class="content-section" id="timetable-section">
             <div class="page-header">
@@ -8075,14 +8113,6 @@
         }
 
         // Initialize drag and drop for timetable upload
-        // Initialize marks entry system on page load
-        document.addEventListener('DOMContentLoaded', function() {
-            // Load academic year options for unit selection
-            if (document.getElementById('unit-selection-year-filter')) {
-                loadAcademicYearOptions();
-            }
-        });
-        
         document.addEventListener('DOMContentLoaded', function() {
             const uploadArea = document.getElementById('timetable-upload-area');
             const fileInput = document.getElementById('timetable-image');
@@ -9273,14 +9303,6 @@
         window.searchStudents = searchStudents;
         
         // Set up search input event listeners when DOM is ready
-        // Initialize marks entry system on page load
-        document.addEventListener('DOMContentLoaded', function() {
-            // Load academic year options for unit selection
-            if (document.getElementById('unit-selection-year-filter')) {
-                loadAcademicYearOptions();
-            }
-        });
-        
         document.addEventListener('DOMContentLoaded', function() {
             // Function to attach search listeners
             function attachSearchListeners() {
@@ -9610,14 +9632,6 @@
         window.searchResults = searchResults;
 
         // Debug: Verify all search functions are available
-        // Initialize marks entry system on page load
-        document.addEventListener('DOMContentLoaded', function() {
-            // Load academic year options for unit selection
-            if (document.getElementById('unit-selection-year-filter')) {
-                loadAcademicYearOptions();
-            }
-        });
-        
         document.addEventListener('DOMContentLoaded', function() {
             console.log('Search functions loaded:', {
                 searchStudents: typeof window.searchStudents,
@@ -10181,14 +10195,6 @@
         }
         
         // Update result input fields when page loads
-        // Initialize marks entry system on page load
-        document.addEventListener('DOMContentLoaded', function() {
-            // Load academic year options for unit selection
-            if (document.getElementById('unit-selection-year-filter')) {
-                loadAcademicYearOptions();
-            }
-        });
-        
         document.addEventListener('DOMContentLoaded', function() {
             if (typeof window.LandingData !== 'undefined' && typeof window.LandingData.updateResultInputFields === 'function') {
                 window.LandingData.updateResultInputFields();
@@ -11515,14 +11521,6 @@
         }
         
         // Sync color picker with hex input
-        // Initialize marks entry system on page load
-        document.addEventListener('DOMContentLoaded', function() {
-            // Load academic year options for unit selection
-            if (document.getElementById('unit-selection-year-filter')) {
-                loadAcademicYearOptions();
-            }
-        });
-        
         document.addEventListener('DOMContentLoaded', function() {
             const colorPicker = document.getElementById('transcript-field-color');
             const colorHex = document.getElementById('transcript-field-color-hex');
@@ -12360,14 +12358,6 @@
         }
         
         // Load filters when export section is opened
-        // Initialize marks entry system on page load
-        document.addEventListener('DOMContentLoaded', function() {
-            // Load academic year options for unit selection
-            if (document.getElementById('unit-selection-year-filter')) {
-                loadAcademicYearOptions();
-            }
-        });
-        
         document.addEventListener('DOMContentLoaded', function() {
             // Add event listener for export section (loads both transcript and CSV export filters)
             const exportSectionLinks = document.querySelectorAll('.nav-link[data-section="export-section"], .top-nav-menu-link[data-section="export-section"]');
@@ -12461,24 +12451,13 @@
                 }
                 
                 const roleBadge = getRoleBadge(user.role);
-                const isAdmin = user.role === 'college_admin';
                 const isPrincipal = user.role === 'principal';
                 const isRegistrar = user.role === 'registrar';
                 const isAccounts = user.role === 'accounts_officer';
                 const isReception = user.role === 'reception';
                 
-                // Only show promote/demote for lecturer and college_admin roles
-                // Director role cannot be changed
-                let actionButtons = '';
-                if (user.role === 'lecturer') {
-                    actionButtons = `<button class="btn-icon btn-success" onclick="promoteToAdmin(${user.id})" title="Promote to Admin">
-                        <i class="fas fa-user-shield"></i> Make Admin
-                    </button>`;
-                } else if (user.role === 'college_admin') {
-                    actionButtons = `<button class="btn-icon btn-warning" onclick="demoteToLecturer(${user.id})" title="Demote to Lecturer">
-                        <i class="fas fa-user"></i> Make Lecturer
-                    </button>`;
-                }
+                // Role changes for college admin are disabled in user management.
+                const actionButtons = '';
                 
                 return `
                     <tr>
@@ -12523,65 +12502,6 @@
             pagination.innerHTML = html;
         }
 
-        async function promoteToAdmin(userId) {
-            if (!confirm('Are you sure you want to promote this lecturer to College Admin? They will be able to edit all sections.')) {
-                return;
-            }
-            
-            try {
-                const response = await fetch(`/api/${window.COLLEGE_SLUG}/lecturers/${userId}/role/`, {
-                    method: 'PUT',
-                    headers: {
-                        'X-CSRFToken': window.csrftoken,
-                        'Content-Type': 'application/json'
-                    },
-                    credentials: 'same-origin',
-                    body: JSON.stringify({ role: 'college_admin' })
-                });
-                
-                if (!response.ok) {
-                    const error = await response.json();
-                    throw new Error(error.error || 'Failed to promote user');
-                }
-                
-                const data = await response.json();
-                showToast('success', data.message || 'User promoted to College Admin successfully');
-                loadUserManagement(userManagementCurrentPage);
-            } catch (error) {
-                console.error('Error promoting user:', error);
-                showToast('error', error.message || 'Failed to promote user');
-            }
-        }
-
-        async function demoteToLecturer(userId) {
-            if (!confirm('Are you sure you want to demote this admin to Lecturer? They will lose edit access to all sections.')) {
-                return;
-            }
-            
-            try {
-                const response = await fetch(`/api/${window.COLLEGE_SLUG}/lecturers/${userId}/role/`, {
-                    method: 'PUT',
-                    headers: {
-                        'X-CSRFToken': window.csrftoken,
-                        'Content-Type': 'application/json'
-                    },
-                    credentials: 'same-origin',
-                    body: JSON.stringify({ role: 'lecturer' })
-                });
-                
-                if (!response.ok) {
-                    const error = await response.json();
-                    throw new Error(error.error || 'Failed to demote user');
-                }
-                
-                const data = await response.json();
-                showToast('success', data.message || 'User demoted to Lecturer successfully');
-                loadUserManagement(userManagementCurrentPage);
-            } catch (error) {
-                console.error('Error demoting user:', error);
-                showToast('error', error.message || 'Failed to demote user');
-            }
-        }
 
         function searchUserManagement() {
             if (userManagementSearchTimeout) {
@@ -13944,6 +13864,31 @@
         }
         
         // Load academic year options
+        let academicYearOptionsLoaded = false;
+        const sectionInitState = {};
+        
+        function runSectionInit(sectionId, initFn) {
+            if (sectionInitState[sectionId]) return;
+            sectionInitState[sectionId] = true;
+            initFn();
+        }
+        
+        function ensureAcademicYearOptionsLoaded(sectionEl) {
+            if (academicYearOptionsLoaded) return;
+            if (!sectionEl || !sectionEl.querySelector) return;
+            if (sectionEl.querySelector('#unit-selection-year-filter')) {
+                academicYearOptionsLoaded = true;
+                loadAcademicYearOptions();
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const activeSection = document.querySelector('.content-section.active');
+            if (activeSection) {
+                ensureAcademicYearOptionsLoaded(activeSection);
+            }
+        });
+
         function loadAcademicYearOptions() {
             const yearSelect = document.getElementById('unit-selection-year-filter');
             if (!yearSelect) return;
@@ -15787,14 +15732,6 @@
         }
 
         // Load settings when settings tab is opened
-        // Initialize marks entry system on page load
-        document.addEventListener('DOMContentLoaded', function() {
-            // Load academic year options for unit selection
-            if (document.getElementById('unit-selection-year-filter')) {
-                loadAcademicYearOptions();
-            }
-        });
-        
         document.addEventListener('DOMContentLoaded', function() {
             // Populate all semester dropdowns on page load
             if (window.COLLEGE_SLUG) {
@@ -17679,13 +17616,7 @@
         window.toggleUnitInDialog = toggleUnitInDialog;
         window.saveUnitsToCourse = saveUnitsToCourse;
 
-        // Initialize on page load
-        if (document.getElementById('courseunits-section')) {
-            initializeCourseUnitManagement().then(async () => {
-                await getCollegeSemestersPerYear();
-                await loadAllCourses(1);
-            });
-        }
+        // Initialize on section view (lazy)
 
         // Load lecturer announcements
         async function loadLecturerAnnouncements() {
@@ -17809,7 +17740,27 @@
             const targetSection = document.getElementById(sectionId);
             if (targetSection) {
                 targetSection.classList.add('active');
+            }
+
+            if (targetSection) {
+                ensureAcademicYearOptionsLoaded(targetSection);
+
+                if (sectionId === 'courseunits-section') {
+                    runSectionInit('courseunits-section', () => {
+                        initializeCourseUnitManagement().then(async () => {
+                            await getCollegeSemestersPerYear();
+                            await loadAllCourses(1);
+                        });
+                    });
                 }
+
+                if (sectionId === 'export-section') {
+                    runSectionInit('export-section', () => {
+                        loadTranscriptFilters();
+                        loadCsvExportFilters();
+                    });
+                }
+            }
             }
 
             // Update active state in sidebar
@@ -17878,14 +17829,6 @@
         window.showSection = showSection;
 
         // Load announcements when section is shown
-        // Initialize marks entry system on page load
-        document.addEventListener('DOMContentLoaded', function() {
-            // Load academic year options for unit selection
-            if (document.getElementById('unit-selection-year-filter')) {
-                loadAcademicYearOptions();
-            }
-        });
-        
         document.addEventListener('DOMContentLoaded', function() {
             const navLinks = document.querySelectorAll('.nav-link[data-section="announcements-section"], .top-nav-menu-link[data-section="announcements-section"]');
             navLinks.forEach(link => {
@@ -20263,14 +20206,6 @@
         }
 
         // Show/hide search clear button
-        // Initialize marks entry system on page load
-        document.addEventListener('DOMContentLoaded', function() {
-            // Load academic year options for unit selection
-            if (document.getElementById('unit-selection-year-filter')) {
-                loadAcademicYearOptions();
-            }
-        });
-        
         document.addEventListener('DOMContentLoaded', function() {
             const searchInput = document.getElementById('nominal-roll-search');
             const clearBtn = document.getElementById('nominal-roll-search-clear');
@@ -20736,7 +20671,7 @@
             timeSlots.forEach(slot => {
                 const startTime = slot.start_time || slot.startTime || '';
                 const endTime = slot.end_time || slot.endTime || '';
-                html += `<tr><th>${startTime} - ${endTime}</th>`;
+                html += `<tr><th class="classtime-time-cell">${startTime} - ${endTime}</th>`;
                 days.forEach(day => {
                     const dayKey = typeof day === 'string' ? day : day.name || day;
                     const dayData = timetableData[dayKey] || {};
@@ -20745,11 +20680,27 @@
                     if (matched.length > 0) {
                         hasEntries = true;
                     }
-                    html += '<td>';
+                    html += '<td class="classtime-cell">';
                     matched.forEach(entry => {
                         const unitCode = entry.unit_code || entry.unit?.code || '-';
+                        const unitName = entry.unit_name || entry.unit?.name || '';
                         const classroom = entry.classroom_name || entry.classroom?.name || 'TBA';
-                        html += `<div class="classtime-entry"><span class="classtime-unit">${unitCode}</span><span class="classtime-classroom">${classroom}</span></div>`;
+                        const entryYear = entry.year_of_study || entry.unit?.year_of_study || '';
+                        const entrySemester = entry.semester || entry.unit?.semester || '';
+                        const yearLabel = entryYear ? `Year ${entryYear}` : '';
+                        const semesterLabel = entrySemester ? `Semester ${entrySemester}` : '';
+                        const periodLabel = yearLabel && semesterLabel ? `${yearLabel} • ${semesterLabel}` : (yearLabel || semesterLabel);
+
+                        html += '<div class="classtime-entry">';
+                        html += `<span class="classtime-unit">${unitCode}</span>`;
+                        if (unitName) {
+                            html += `<span class="classtime-unit-name">${unitName}</span>`;
+                        }
+                        html += `<span class="classtime-classroom"><i class="fas fa-door-open"></i> ${classroom}</span>`;
+                        if (periodLabel) {
+                            html += `<span class="classtime-meta">${periodLabel}</span>`;
+                        }
+                        html += '</div>';
                     });
                     html += '</td>';
                 });

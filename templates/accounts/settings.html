@@ -10,6 +10,7 @@
 <style>
     .integration-panel {
         margin-top: 16px;
+        border-radius: 16px;
     }
 
     .integration-grid {
@@ -20,10 +21,17 @@
 
     .integration-card {
         background: var(--bg-card);
-        border: 1px solid var(--border-color);
-        border-radius: 12px;
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
-        padding: 16px;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 14px;
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+        padding: 18px;
+        transition: box-shadow 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .integration-card:hover {
+        border-color: rgba(99, 102, 241, 0.35);
+        box-shadow: 0 16px 32px rgba(15, 23, 42, 0.12);
+        transform: translateY(-1px);
     }
 
     .integration-card.full {
@@ -77,10 +85,22 @@
         display: flex;
         align-items: center;
         gap: 10px;
-        padding: 10px 12px;
-        border-radius: 10px;
-        border: 1px solid var(--border-color);
-        background: var(--bg-card-hover);
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: 1px solid rgba(148, 163, 184, 0.3);
+        background: linear-gradient(135deg, rgba(99, 102, 241, 0.08), rgba(14, 165, 233, 0.05));
+    }
+
+    .integration-toggle input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        accent-color: #2563eb;
+        cursor: pointer;
+    }
+
+    .integration-toggle label {
+        font-weight: 600;
+        color: var(--text-primary);
     }
 
     .integration-actions {
@@ -98,7 +118,10 @@
 
     .nested-tabs,
     .tabs {
-        border-radius: 12px;
+        border-radius: 14px;
+        background: var(--bg-card-hover);
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        padding: 6px;
     }
 
     .nested-tab-btn,
@@ -106,6 +129,18 @@
         font-size: 13px;
         font-weight: 600;
         padding: 10px 14px;
+        border-radius: 10px;
+        transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .nested-tab-btn.active,
+    .tab-btn.active {
+        box-shadow: 0 8px 18px rgba(37, 99, 235, 0.18);
+    }
+
+    #bank-transfer-fields {
+        border: 1px solid rgba(59, 130, 246, 0.2);
+        background: linear-gradient(180deg, rgba(59, 130, 246, 0.06), rgba(255, 255, 255, 0.02));
     }
 
     @media (max-width: 960px) {
@@ -570,27 +605,18 @@ if (discountTypeField) {
 
 // Toggle bank transfer fields visibility
 const bankTransfersEnabledField = document.getElementById('id_bank_transfers_enabled');
-if (bankTransfersEnabledField) {
-    // Set initial state
+function toggleBankTransferFields(isEnabled) {
     const fields = document.getElementById('bank-transfer-fields');
-    if (fields) {
-        if (bankTransfersEnabledField.checked) {
-            fields.style.display = 'block';
-        } else {
-            fields.style.display = 'none';
-        }
-    }
-    
-    // Add event listener for toggle
+    if (!fields) return;
+    fields.style.display = isEnabled ? 'block' : 'none';
+}
+if (bankTransfersEnabledField) {
+    toggleBankTransferFields(bankTransfersEnabledField.checked);
     bankTransfersEnabledField.addEventListener('change', function() {
-        const fields = document.getElementById('bank-transfer-fields');
-        if (fields) {
-            if (this.checked) {
-                fields.style.display = 'block';
-            } else {
-                fields.style.display = 'none';
-            }
-        }
+        toggleBankTransferFields(this.checked);
+    });
+    bankTransfersEnabledField.addEventListener('click', function() {
+        toggleBankTransferFields(this.checked);
     });
 }
 </script>

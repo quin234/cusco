@@ -95,6 +95,8 @@ def dashboard(request):
         'api_unit_times_per_week_url': reverse('time:api_unit_times_per_week'),
         'api_generate_url': reverse('time:api_generate_timetable'),
         'api_get_timetable_url': reverse('time:api_get_timetable'),
+        'api_excluded_units_url': reverse('time:api_excluded_units'),
+        'api_manual_assign_url': reverse('time:api_manual_assignment'),
         'api_publish_url': reverse('time:api_publish_timetable'),
         'api_required_url': reverse('time:api_required_students'),
         'initial_days': mark_safe(json.dumps(days)),

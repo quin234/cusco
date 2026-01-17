@@ -30,6 +30,66 @@
 </div>
 {% endif %}
 
+{% if missing_college_fields %}
+<div class="content-card" style="margin-bottom: 24px;">
+    <div class="card-header">
+        <h3 class="card-title"><i class="fas fa-school"></i> College Information</h3>
+    </div>
+    <div class="card-body">
+        <p style="margin-bottom: 16px; color: var(--text-secondary);">
+            Please complete your college information to finish setup.
+        </p>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_college_info">
+            <div class="form-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+                {% if 'name' in missing_college_fields %}
+                <div class="form-group">
+                    <label class="form-label">College Name *</label>
+                    <input type="text" name="name" class="form-input" required>
+                </div>
+                {% endif %}
+                {% if 'address' in missing_college_fields %}
+                <div class="form-group">
+                    <label class="form-label">Address *</label>
+                    <input type="text" name="address" class="form-input" required>
+                </div>
+                {% endif %}
+                {% if 'county' in missing_college_fields %}
+                <div class="form-group">
+                    <label class="form-label">County *</label>
+                    <input type="text" name="county" class="form-input" required>
+                </div>
+                {% endif %}
+                {% if 'email' in missing_college_fields %}
+                <div class="form-group">
+                    <label class="form-label">College Email *</label>
+                    <input type="email" name="email" class="form-input" required>
+                </div>
+                {% endif %}
+                {% if 'phone' in missing_college_fields %}
+                <div class="form-group">
+                    <label class="form-label">Phone *</label>
+                    <input type="text" name="phone" class="form-input" required>
+                </div>
+                {% endif %}
+                {% if 'principal_name' in missing_college_fields %}
+                <div class="form-group">
+                    <label class="form-label">Principal Name *</label>
+                    <input type="text" name="principal_name" class="form-input" required>
+                </div>
+                {% endif %}
+            </div>
+            <div style="margin-top: 16px;">
+                <button type="submit" class="btn btn-primary">
+                    <i class="fas fa-save"></i> Save College Information
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
 <!-- Tab Navigation -->
 <div class="tab-navigation" style="margin-bottom: 24px;">
     <!-- <button class="tab-btn active" data-tab="overview">

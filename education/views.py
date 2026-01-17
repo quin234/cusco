@@ -10,6 +10,8 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.utils import timezone
+from django.db import transaction
+import uuid
 from django.core.mail import send_mail
 from django.conf import settings
 import json
@@ -33,7 +35,7 @@ from .middleware import (
 )
 from .decorators import ensure_college_access, verify_college_access, get_college_from_slug, student_required, director_required, can_manage_students
 from .forms import (
-    CollegeRegistrationForm, UserRegistrationForm, StudentForm,
+    CollegeRegistrationForm, UserRegistrationForm, DirectorRegistrationForm, StudentForm,
     CollegeCourseForm, CollegeUnitForm, EnrollmentForm, ResultForm,
     PasswordResetRequestForm, PasswordResetVerifyForm, PasswordResetForm
 )
@@ -75,6 +77,74 @@ def cusco_landing(request):
     # This is a placeholder - replace with your custom view logic
     return render(request, 'cusco_landing.html', {
         'domain': getattr(request, 'domain', 'cusco.co.ke'),
+    })
+
+
+PENDING_COLLEGE_NAME = 'Pending College'
+PENDING_EMAIL_PREFIX = 'pending+cusco-'
+
+
+def get_missing_college_fields(college):
+    """Return list of college fields still missing placeholder values."""
+    missing = []
+    if not college.name or college.name.strip() in [PENDING_COLLEGE_NAME, 'Pending']:
+        missing.append('name')
+    if not college.address or college.address.strip() in ['Pending', '']:
+        missing.append('address')
+    if not college.county or college.county.strip() in ['Pending', '']:
+        missing.append('county')
+    if not college.email or college.email.startswith(PENDING_EMAIL_PREFIX):
+        missing.append('email')
+    if not college.phone or college.phone.strip() in ['Pending', '']:
+        missing.append('phone')
+    if not college.principal_name or college.principal_name.strip() in ['Pending', '']:
+        missing.append('principal_name')
+    return missing
+
+
+def cusco_director_register(request):
+    """Director registration for cusco.co.ke domain only."""
+    if not getattr(request, 'is_cusco_domain', False):
+        raise Http404("Registration is not available on this domain.")
+
+    if request.user.is_authenticated:
+        return redirect('director_dashboard')
+
+    if request.method == 'POST':
+        form = DirectorRegistrationForm(request.POST)
+        if form.is_valid():
+            with transaction.atomic():
+                director_data = form.cleaned_data
+                pending_email = f"{PENDING_EMAIL_PREFIX}{uuid.uuid4().hex}@cusco.co.ke"
+                college = College.objects.create(
+                    name=PENDING_COLLEGE_NAME,
+                    address='',
+                    county='',
+                    email=pending_email,
+                    phone='',
+                    principal_name='',
+                    registration_status='active'
+                )
+
+                user = CustomUser.objects.create_user(
+                    username=director_data['username'],
+                    email=director_data['email'],
+                    password=director_data['password'],
+                    first_name=director_data.get('first_name', ''),
+                    last_name=director_data.get('last_name', ''),
+                    phone=director_data.get('phone', ''),
+                    role='director',
+                    college=college
+                )
+
+            login(request, user)
+            messages.success(request, 'Director account created. Please complete college information.')
+            return redirect('director_dashboard')
+    else:
+        form = DirectorRegistrationForm()
+
+    return render(request, 'education/director/register.html', {
+        'form': form
     })
 
 
@@ -646,6 +716,7 @@ def college_landing_page(request, college_slug):
 def director_dashboard(request):
     """Director dashboard with managerial access and analytics tabs"""
     main_college = request.user.college
+    missing_college_fields = get_missing_college_fields(main_college)
     
     # Handle campus selection - default to main campus
     selected_campus_id = request.GET.get('campus_id')
@@ -671,6 +742,33 @@ def director_dashboard(request):
     # Handle POST requests for creating branches or users
     if request.method == 'POST':
         action = request.POST.get('action')
+
+        if action == 'update_college_info':
+            updated_values = {}
+            for field in ['name', 'address', 'county', 'email', 'phone', 'principal_name']:
+                updated_values[field] = request.POST.get(field, '').strip() or getattr(main_college, field)
+
+            missing_after = [
+                field for field, value in updated_values.items()
+                if not value or (field == 'email' and value.startswith(PENDING_EMAIL_PREFIX)) or value == PENDING_COLLEGE_NAME
+            ]
+
+            if missing_after:
+                readable = ", ".join(field.replace('_', ' ').title() for field in missing_after)
+                messages.error(request, f'Please provide: {readable}.')
+                return redirect('director_dashboard')
+
+            if updated_values['email'] != main_college.email:
+                if College.objects.filter(email=updated_values['email']).exclude(id=main_college.id).exists():
+                    messages.error(request, 'Email address is already registered to another college.')
+                    return redirect('director_dashboard')
+
+            for field, value in updated_values.items():
+                setattr(main_college, field, value)
+            main_college.save()
+
+            messages.success(request, 'College information updated successfully.')
+            return redirect('director_dashboard')
         
         if action == 'create_branch':
             # Create a new branch college
@@ -1036,6 +1134,7 @@ def director_dashboard(request):
         # Check if college is suspended
         'college_is_suspended': getattr(request, 'college_is_suspended', False) or (main_college.registration_status == 'inactive'),
         'college': main_college,
+        'missing_college_fields': missing_college_fields,
     }
     
     # Get payment config and latest payment if college is suspended
@@ -2036,8 +2135,16 @@ def convert_timeapp_to_display_format(timeapp_timetable, student_course, student
     # 2. The unit is in the courses list and one of them matches student's course
     student_course_code = student_course.code if student_course else None
     eligible_periods = {(student_year, student_semester)}
+    # OLD LOGIC (COMMENTED - KEPT FOR REFERENCE):
+    # if student_semester and student_semester > 1:
+    #     eligible_periods.add((student_year, student_semester - 1))
+
+    # NEW LOGIC: Include immediate previous semester (same year or previous year last semester)
     if student_semester and student_semester > 1:
         eligible_periods.add((student_year, student_semester - 1))
+    elif student_year and student_year > 1:
+        semesters_per_year = student_course.college.semesters_per_year if student_course else 3
+        eligible_periods.add((student_year - 1, semesters_per_year))
 
     # Build course_units period lookup by unit code for this student's course
     unit_code_periods = defaultdict(set)
