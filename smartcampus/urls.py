@@ -29,8 +29,11 @@ urlpatterns = [
     # Accessible at /django-admin/ (uses separate Django admin login template)
     path('django-admin/', admin.site.urls),
     
-    # Landing page at root - College Registration
-    path('', views.college_registration_landing, name='college_registration_landing'),
+    # Landing page at root - College Registration (commented out)
+    # path('', views.college_registration_landing, name='college_registration_landing'),
+
+    # Default login route
+    path('', views.admin_login_page, name='login'),
     
     # Previous landing page (commented out - kept for reference)
     # path('', views.landing_page, name='landing'),

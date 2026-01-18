@@ -159,7 +159,7 @@
     </style>
     {% block extra_css %}{% endblock %}
 </head>
-<body class="dashboard-page">
+<body class="dashboard-page {% block body_class %}{% endblock %}">
     <nav class="top-navbar">
         <div class="navbar-content">
             <button class="mobile-menu-toggle" id="mobile-menu-toggle" aria-label="Toggle menu">
@@ -262,6 +262,8 @@
 
         {% block content %}{% endblock %}
     </main>
+
+    {% block overlays %}{% endblock %}
 
     <!-- Sidebar Overlay (Mobile) -->
     <div class="sidebar-overlay" id="sidebar-overlay"></div>

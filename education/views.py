@@ -148,6 +148,52 @@ def cusco_director_register(request):
     })
 
 
+def director_register(request):
+    """Director registration (personal info only)."""
+    if request.user.is_authenticated:
+        return redirect('director_dashboard')
+
+    if request.method == 'POST':
+        form = DirectorRegistrationForm(request.POST)
+        if form.is_valid():
+            with transaction.atomic():
+                director_data = form.cleaned_data
+                default_from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', 'noreply@smartcampus.com')
+                email_domain = default_from_email.split('@')[-1] if '@' in default_from_email else 'smartcampus.com'
+                pending_email = f"{PENDING_EMAIL_PREFIX}{uuid.uuid4().hex}@{email_domain}"
+
+                college = College.objects.create(
+                    name=PENDING_COLLEGE_NAME,
+                    address='',
+                    county='',
+                    email=pending_email,
+                    phone='',
+                    principal_name='',
+                    registration_status='active'
+                )
+
+                user = CustomUser.objects.create_user(
+                    username=director_data['username'],
+                    email=director_data['email'],
+                    password=director_data['password'],
+                    first_name=director_data.get('first_name', ''),
+                    last_name=director_data.get('last_name', ''),
+                    phone=director_data.get('phone', ''),
+                    role='director',
+                    college=college
+                )
+
+            login(request, user)
+            messages.success(request, 'Director account created. Please complete college information.')
+            return redirect('director_dashboard')
+    else:
+        form = DirectorRegistrationForm()
+
+    return render(request, 'education/director/register.html', {
+        'form': form
+    })
+
+
 def college_registration_landing(request):
     """Render the college registration landing page"""
     # Check if this is the cusco domain and route accordingly
