@@ -1,4 +1,5 @@
 from django.shortcuts import redirect
+from django.http import HttpResponseForbidden
 from django.contrib.auth.decorators import login_required
 from django.utils.decorators import method_decorator
 from django.core.exceptions import PermissionDenied
@@ -20,12 +21,10 @@ class DomainRoutingMiddleware:
         
         # Store domain information in request
         request.domain = host.lower()
-        
-        # Determine if this is the cusco domain
-        if host.lower() in ['cusco.co.ke', 'www.cusco.co.ke']:
-            request.is_cusco_domain = True
-        else:
-            request.is_cusco_domain = False
+
+        # Block cusco.co.ke entirely (no redirects).
+        if request.domain in ['cusco.co.ke', 'www.cusco.co.ke']:
+            return HttpResponseForbidden("Access from this domain is not allowed.")
         
         response = self.get_response(request)
         return response

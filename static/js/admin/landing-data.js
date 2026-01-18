@@ -3488,7 +3488,14 @@
             document.getElementById('unit-form').dataset.editId = id;
             document.getElementById('unit-code').value = unit.code || '';
             document.getElementById('unit-name').value = unit.name || '';
-            document.getElementById('unit-semester').value = unit.semester || 1;
+
+            // Ensure unit form dropdowns are populated before setting values
+            if (typeof window.loadCoursesForUnit === 'function') {
+                await window.loadCoursesForUnit();
+            }
+            if (typeof window.populateUnitSemesterOptions === 'function') {
+                await window.populateUnitSemesterOptions();
+            }
             
             // Set global unit if exists
             if (unit.global_unit_id && window.selectGlobalUnit) {
@@ -3506,6 +3513,22 @@
                 await window.loadLecturersForUnit();
             }
             
+            // Set course (and refresh year options based on course duration)
+            const courseSelect = document.getElementById('unit-course');
+            if (courseSelect) {
+                courseSelect.value = unit.course_id || unit.course || '';
+                if (typeof window.handleUnitCourseChange === 'function') {
+                    window.handleUnitCourseChange();
+                }
+            }
+
+            // Set year + semester
+            const yearSelect = document.getElementById('unit-year');
+            if (yearSelect) {
+                yearSelect.value = unit.year || unit.year_of_study || 1;
+            }
+            document.getElementById('unit-semester').value = unit.semester || 1;
+
             // Set lecturer
             if (unit.lecturer_id) {
                 document.getElementById('unit-lecturer').value = unit.lecturer_id;
@@ -3552,6 +3575,15 @@
             document.getElementById('lecturer-last-name').value = lecturer.last_name || '';
             document.getElementById('lecturer-email').value = lecturer.email || '';
             document.getElementById('lecturer-phone').value = lecturer.phone || '';
+            
+            if (window.loadLecturerDepartments) {
+                await window.loadLecturerDepartments(lecturer.department_id || '');
+            } else {
+                const lecturerDepartment = document.getElementById('lecturer-department');
+                if (lecturerDepartment) {
+                    lecturerDepartment.value = lecturer.department_id || '';
+                }
+            }
             
             // Handle role field - always show as read-only "Lecturer" for lecturers
             const roleGroup = document.getElementById('lecturer-role-group');

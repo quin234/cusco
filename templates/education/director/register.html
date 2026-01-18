@@ -7,13 +7,88 @@
     {% load static %}
     <link rel="stylesheet" href="{% static 'css/admin/admin.css' %}">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #f8fafc;
+            --bg-secondary: #ffffff;
+            --bg-card: #ffffff;
+            --bg-card-hover: #f1f5f9;
+            --bg-input: #f8fafc;
+            --border-color: #e2e8f0;
+            --text-color: #0f172a;
+            --text-primary: #0f172a;
+            --text-secondary: #050709;
+            --text-light: #000000;
+            --shadow-lg: 0 10px 24px rgba(15, 23, 42, 0.08);
+        }
+
+        .login-page {
+            background: #f1f5f9;
+        }
+
+        .login-container {
+            max-width: 440px;
+        }
+
+        .login-card {
+            padding: 24px;
+        }
+
+        .login-form {
+            margin-top: 20px;
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        .form-input {
+            padding: 10px 14px;
+        }
+
+        .form-error {
+            margin-top: 6px;
+            font-size: 12px;
+            color: #b91c1c;
+        }
+
+        .form-hint {
+            margin-top: 6px;
+            font-size: 12px;
+            color: #475569;
+        }
+
+        .password-field {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .password-field .form-input {
+            padding-right: 42px;
+        }
+
+        .toggle-password {
+            position: absolute;
+            right: 12px;
+            background: transparent;
+            border: none;
+            color: var(--text-light);
+            cursor: pointer;
+            padding: 0;
+        }
+
+        .toggle-password:focus {
+            outline: none;
+        }
+    </style>
 </head>
 <body class="login-page">
-    <div class="login-container" style="max-width: 520px;">
+    <div class="login-container">
         <div class="login-card">
             <div class="login-header">
                 <h2><i class="fas fa-user-tie"></i> Director Registration</h2>
-                <p>Personal information only</p>
+                <p>Personal information</p>
             </div>
 
             {% if messages %}
@@ -22,41 +97,68 @@
                 {% endfor %}
             {% endif %}
 
-            {% if form.errors %}
+            {% if form.non_field_errors %}
                 <div class="alert alert-error">
-                    Please correct the errors below.
+                    {{ form.non_field_errors|striptags }}
                 </div>
             {% endif %}
 
             <form method="post" class="login-form">
                 {% csrf_token %}
                 <div class="form-group">
-                    <label class="form-label">Username *</label>
                     {{ form.username }}
+                    {% if form.username.errors %}
+                    <div class="form-error">{{ form.username.errors|striptags }}</div>
+                    {% endif %}
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Email *</label>
                     {{ form.email }}
+                    {% if form.email.errors %}
+                    <div class="form-error">{{ form.email.errors|striptags }}</div>
+                    {% endif %}
                 </div>
                 <div class="form-group">
-                    <label class="form-label">First Name</label>
                     {{ form.first_name }}
+                    {% if form.first_name.errors %}
+                    <div class="form-error">{{ form.first_name.errors|striptags }}</div>
+                    {% endif %}
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Last Name</label>
                     {{ form.last_name }}
+                    {% if form.last_name.errors %}
+                    <div class="form-error">{{ form.last_name.errors|striptags }}</div>
+                    {% endif %}
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Phone</label>
                     {{ form.phone }}
+                    {% if form.phone.errors %}
+                    <div class="form-error">{{ form.phone.errors|striptags }}</div>
+                    {% endif %}
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Password *</label>
-                    {{ form.password }}
+                    <div class="password-field">
+                        {{ form.password }}
+                        <button type="button" class="toggle-password" data-target="id_password" aria-label="Show password">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                    </div>
+                    <div class="form-hint">
+                        Password rules: 6+ chars, uppercase, lowercase, special character.
+                    </div>
+                    {% if form.password.errors %}
+                    <div class="form-error">{{ form.password.errors|striptags }}</div>
+                    {% endif %}
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Confirm Password *</label>
-                    {{ form.password_confirm }}
+                    <div class="password-field">
+                        {{ form.password_confirm }}
+                        <button type="button" class="toggle-password" data-target="id_password_confirm" aria-label="Show password confirmation">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                    </div>
+                    {% if form.password_confirm.errors %}
+                    <div class="form-error">{{ form.password_confirm.errors|striptags }}</div>
+                    {% endif %}
                 </div>
 
                 <button type="submit" class="btn btn-primary" style="width: 100%;">
@@ -65,5 +167,19 @@
             </form>
         </div>
     </div>
+    <script>
+        document.querySelectorAll('.toggle-password').forEach(button => {
+            button.addEventListener('click', () => {
+                const targetId = button.getAttribute('data-target');
+                const input = targetId ? document.getElementById(targetId) : button.closest('.password-field')?.querySelector('input');
+                if (!input) {
+                    return;
+                }
+                const isHidden = input.getAttribute('type') === 'password';
+                input.setAttribute('type', isHidden ? 'text' : 'password');
+                button.innerHTML = isHidden ? '<i class="fas fa-eye-slash"></i>' : '<i class="fas fa-eye"></i>';
+            });
+        });
+    </script>
 </body>
 </html>

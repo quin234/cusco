@@ -335,7 +335,7 @@
 </head>
 <body>
     <div class="container">
-        <h1 class="page-title">COLLEGE MANAGEMENT SYSTEM</h1>
+        <h1 class="page-title">SMARTCAMPUS COLLEGE MANAGEMENT</h1>
         
             <form id="login-form" class="login-form" method="post" action="{% url 'admin_login' %}">
                 {% csrf_token %}
@@ -345,8 +345,8 @@
             {% endif %}
             
                 <div class="form-group">
-                <label for="username">Username or Email</label>
-                <input type="text" id="username" name="username" placeholder="Enter username or email" required autofocus>
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" placeholder="Enter username" required autofocus>
                 </div>
 
                 <div class="form-group">
@@ -359,15 +359,16 @@
                     <input type="checkbox" id="remember_me" name="remember_me">
                     <label for="remember_me">Remember me</label>
                 </div>
-                    <a href="{% url 'password_reset_request' %}" class="forgot-password">Forgot Password?</a>
+                    <!-- <a href="{% url 'password_reset_request' %}" class="forgot-password">Forgot Password?</a> -->
+                    <a href="{% url 'director_register' %}" class="forgot-password">Create Account</a>
                 </div>
 
             <button type="submit" class="submit-button" id="submit-btn">Sign In</button>
             </form>
 
-        <div class="form-options" style="justify-content: flex-end;">
+        <!-- <div class="form-options" style="justify-content: flex-end;">
             <a href="{% url 'director_register' %}" class="forgot-password">Create Account</a>
-        </div>
+        </div> -->
 
         <div class="demo-container">
             <div class="demo-link">

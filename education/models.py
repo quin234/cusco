@@ -274,6 +274,14 @@ class CustomUser(AbstractUser):
     
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='lecturer')
     college = models.ForeignKey(College, on_delete=models.CASCADE, null=True, blank=True, related_name='staff')
+    department = models.ForeignKey(
+        'accounts.Department',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='lecturers',
+        help_text="Department for lecturer accounts"
+    )
     phone = models.CharField(max_length=20, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

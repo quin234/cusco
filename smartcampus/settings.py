@@ -29,7 +29,7 @@ SECRET_KEY = 'django-insecure-@s)2@@36c=)vzrges0+@5l2e)r**aljgekmc&3#+%vom7xvmbm
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ['smartcampus.co.ke', 'www.smartcampus.co.ke', 'cusco.co.ke', 'www.cusco.co.ke', 'localhost']
+ALLOWED_HOSTS = ['smartcampus.co.ke', 'www.smartcampus.co.ke', 'localhost']  # cusco.co.ke disabled
 
 
 # Application definition

@@ -17,7 +17,11 @@ urlpatterns = [
     path('api/timetable/', api_views.api_get_timetable, name='api_get_timetable'),
     path('api/excluded-units/', api_views.api_excluded_units, name='api_excluded_units'),
     path('api/manual-assign/', api_views.api_manual_assignment, name='api_manual_assignment'),
+    path('api/auto-assign-units/', api_views.api_auto_assign_units, name='api_auto_assign_units'),
+    path('api/clear-unit-assignments/', api_views.api_clear_unit_assignments, name='api_clear_unit_assignments'),
+    path('api/lecturer-assignments/', api_views.api_lecturer_assignments_summary, name='api_lecturer_assignments_summary'),
     path('api/timetable/delete/', api_views.api_delete_timetable, name='api_delete_timetable'),
     path('api/publish/', api_views.api_publish_timetable, name='api_publish_timetable'),
     path('api/required/', api_views.api_required_students, name='api_required_students'),
+    path('api/timetable-units-validation/', api_views.api_timetable_units_validation, name='api_timetable_units_validation'),
 ]

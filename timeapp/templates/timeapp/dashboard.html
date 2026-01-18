@@ -262,6 +262,76 @@
             border-left: 3px solid var(--primary-color);
         }
 
+        .settings-topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--border-color);
+            background: var(--bg-card);
+            border-radius: 6px 6px 0 0;
+        }
+
+        .settings-tabs {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .settings-tab-btn {
+            padding: 6px 10px;
+            background: transparent;
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .settings-tab-btn.active {
+            background: var(--primary-color);
+            color: white;
+            border-color: var(--primary-color);
+        }
+
+        .settings-action-btn {
+            padding: 6px 12px;
+            background: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 600;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .settings-action-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .settings-validation-card {
+            display: grid;
+            gap: 6px;
+            padding: 10px 12px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background: var(--bg-card);
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+        }
+
+        .settings-validation-status {
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
         .manual-unit-controls {
             display: flex;
             align-items: center;
@@ -1236,6 +1306,14 @@
             overflow: hidden;
         }
 
+        /* Fixed-size Settings dialog (no grow/shrink between views) */
+        .dialog-card.dialog-card--timeapp-settings {
+            width: 980px;
+            height: 720px;
+            max-width: 96vw;
+            max-height: 92vh;
+        }
+
         .settings-tab-btn {
             transition: all 0.2s;
         }
@@ -1929,6 +2007,8 @@
             periodSource: 'course' // 'course' or 'unit'
         };
 
+        const isRegistrar = JSON.parse('{{ user.is_registrar|yesno:"true,false" }}');
+
         // Manual unit assignment state (front-end only)
         let manualUnitSelection = [];
         let manualUnitSourceList = [];
@@ -1943,12 +2023,16 @@
             times: '{{ api_times_url }}',
             classrooms: '{{ api_classrooms_url }}',
             timetableUnits: '{{ api_timetable_units_url }}',
+            timetableUnitsValidation: '{{ api_timetable_units_validation_url }}',
             unitClassrooms: '{{ api_unit_classrooms_url }}',
             unitTimesPerWeek: '{{ api_unit_times_per_week_url }}',
             generate: '{{ api_generate_url }}',
             getTimetable: '{{ api_get_timetable_url }}',
             excludedUnits: '{{ api_excluded_units_url }}',
             manualAssign: '{{ api_manual_assign_url }}',
+            autoAssign: '{{ api_auto_assign_url }}',
+            clearUnitAssignments: '{{ api_clear_unit_assignments_url }}',
+            lecturerAssignments: '{{ api_lecturer_assignments_url }}',
             publish: '{{ api_publish_url }}',
             required: '{{ api_required_url }}'
         };
@@ -2369,6 +2453,7 @@
                 console.error('Error checking for existing timetable:', error);
             }
         });
+
         
         // Helper function to generate timetable
         async function generateTimetable(selectedYear, selectedSemester, isRegeneration) {
@@ -3425,21 +3510,17 @@
             manualUnitSourceList = Array.isArray(units) ? units : [];
             manualUnitSearchTerm = '';
 
-            const toggleBtn = document.getElementById('manualUnitToggleBtn');
             const panel = document.getElementById('manualUnitPanel');
             const searchInput = document.getElementById('manualUnitSearch');
 
-            if (!toggleBtn || !panel || !searchInput) return;
+            if (!panel || !searchInput) return;
+            panel.style.display = 'block';
 
-            toggleBtn.addEventListener('click', () => {
-                const isHidden = panel.style.display === 'none' || panel.style.display === '';
-                panel.style.display = isHidden ? 'block' : 'none';
-            });
-
-            searchInput.addEventListener('input', () => {
+            // Avoid stacking listeners when Settings is re-rendered
+            searchInput.oninput = () => {
                 manualUnitSearchTerm = searchInput.value || '';
                 renderManualUnitList();
-            });
+            };
 
             renderManualUnitList();
             renderManualSelectedUnits();
@@ -3452,6 +3533,10 @@
         const dialogClose = document.getElementById('dialogClose');
 
         function showDialog(title, content) {
+            const dialogCard = dialogOverlay ? dialogOverlay.querySelector('.dialog-card') : null;
+            if (dialogCard) {
+                dialogCard.classList.remove('dialog-card--timeapp-settings');
+            }
             dialogTitle.textContent = title;
             dialogBody.innerHTML = content;
             dialogOverlay.classList.add('show');
@@ -3469,7 +3554,7 @@
         });
 
         // Settings state
-        let settingsActiveTab = 'periodSource'; // 'periodSource' or 'timetableUnits'
+        let settingsActiveTab = 'periodSource'; // 'periodSource' | 'timetableUnits' | 'unitSettings' | 'assignUnits'
 
         // Settings Dialog
         async function showSettingsDialog() {
@@ -3495,38 +3580,74 @@
             await fetchExcludedUnitsForYearSemester(selectedYear, selectedSemester);
             syncManualSelectionFromExcluded();
 
+            let unitsValidation = {
+                computed_units_count: 0,
+                total_units_count: 0,
+                all_included: false
+            };
+            try {
+                let validationUrl = API_URLS.timetableUnitsValidation;
+                const params = [];
+                if (selectedYear) {
+                    params.push(`academic_year=${encodeURIComponent(selectedYear)}`);
+                }
+                if (selectedSemester) {
+                    params.push(`semester=${selectedSemester}`);
+                }
+                if (params.length > 0) {
+                    validationUrl += `?${params.join('&')}`;
+                }
+                const validationResponse = await fetch(validationUrl);
+                const validationData = await validationResponse.json();
+                if (validationData.success) {
+                    unitsValidation = validationData;
+                }
+            } catch (error) {
+                console.error('Failed to load units validation:', error);
+            }
+
+            let lecturerSummary = null;
+            if (settingsActiveTab === 'assignUnits' && isRegistrar) {
+                try {
+                    const summary = await fetchLecturerAssignmentsSummary();
+                    lecturerSummary = summary || null;
+                } catch (error) {
+                    lecturerSummary = { success: false, error: error.message || 'Failed to load lecturer assignments.' };
+                }
+            }
+
             const content = `
                 <div style="display: flex; flex-direction: column; height: 100%;">
-                    <!-- Top Bar with Tabs -->
-                    <div style="display: flex; gap: 8px; padding: 12px; border-bottom: 1px solid var(--border-color); background: var(--bg-card); border-radius: 6px 6px 0 0;">
-                        <button id="settingsTabPeriodSource" 
-                                class="settings-tab-btn ${settingsActiveTab === 'periodSource' ? 'active' : ''}"
-                                onclick="switchSettingsTab('periodSource')"
-                                onmouseenter="showSettingsTabContent('periodSource')"
-                                style="padding: 10px 20px; background: ${settingsActiveTab === 'periodSource' ? 'var(--primary-color)' : 'transparent'}; 
-                                       color: ${settingsActiveTab === 'periodSource' ? 'white' : 'var(--text-primary)'}; 
-                                       border: 1px solid var(--border-color); 
-                                       border-radius: 6px; 
-                                       cursor: pointer; 
-                                       font-weight: 600; 
-                                       transition: all 0.2s;
-                                       flex: 1;">
-                            Period Source
-                        </button>
-                        <button id="settingsTabTimetableUnits" 
-                                class="settings-tab-btn ${settingsActiveTab === 'timetableUnits' ? 'active' : ''}"
-                                onclick="switchSettingsTab('timetableUnits')"
-                                onmouseenter="showSettingsTabContent('timetableUnits')"
-                                style="padding: 10px 20px; background: ${settingsActiveTab === 'timetableUnits' ? 'var(--primary-color)' : 'transparent'}; 
-                                       color: ${settingsActiveTab === 'timetableUnits' ? 'white' : 'var(--text-primary)'}; 
-                                       border: 1px solid var(--border-color); 
-                                       border-radius: 6px; 
-                                       cursor: pointer; 
-                                       font-weight: 600; 
-                                       transition: all 0.2s;
-                                       flex: 1;">
-                            Timetable Units
-                        </button>
+                    <!-- Top Bar Actions -->
+                    <div class="settings-topbar">
+                        <div class="settings-tabs">
+                            <button id="settingsTabPeriodSource" 
+                                    class="settings-tab-btn ${settingsActiveTab === 'periodSource' ? 'active' : ''}"
+                                    onclick="switchSettingsTab('periodSource')">
+                                <i class="fas fa-sliders-h" style="margin-right: 6px;"></i>Period Source
+                            </button>
+                            <button id="settingsTabTimetableUnits" 
+                                    class="settings-tab-btn ${settingsActiveTab === 'timetableUnits' ? 'active' : ''}"
+                                    onclick="switchSettingsTab('timetableUnits')">
+                                <i class="fas fa-list" style="margin-right: 6px;"></i>Timetable Units
+                            </button>
+                            <button id="settingsTabUnitSettings" 
+                                    class="settings-tab-btn ${settingsActiveTab === 'unitSettings' ? 'active' : ''}"
+                                    onclick="switchSettingsTab('unitSettings')">
+                                <i class="fas fa-cog" style="margin-right: 6px;"></i>Unit Settings
+                            </button>
+                            <button id="settingsTabAssignUnits" 
+                                    class="settings-tab-btn ${settingsActiveTab === 'assignUnits' ? 'active' : ''}"
+                                    onclick="switchSettingsTab('assignUnits')">
+                                <i class="fas fa-user-check" style="margin-right: 6px;"></i>Assign Units
+                            </button>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 10px; color: var(--text-secondary); font-size: 12px;">
+                            <span style="white-space: nowrap;">
+                                <i class="fas fa-calendar-alt" style="margin-right: 6px;"></i>${selectedYear || 'All Years'}
+                                ${selectedSemester ? `• Semester ${selectedSemester}` : ''}
+                            </span>
+                        </div>
                     </div>
 
                     <!-- Content Area -->
@@ -3558,13 +3679,7 @@
                                 <label class="settings-form-label" style="font-size: 16px; margin-bottom: 8px;">
                                     Manual Unit Assignment
                                 </label>
-                                <div class="manual-unit-controls">
-                                    <button class="manual-unit-btn" id="manualUnitToggleBtn">
-                                        <i class="fas fa-plus" style="margin-right: 6px;"></i>
-                                        Add Unit to Timetable
-                                    </button>
-                                </div>
-                                <div class="manual-unit-panel" id="manualUnitPanel" style="display: none;">
+                                <div class="manual-unit-panel" id="manualUnitPanel">
                                     <div class="manual-unit-layout">
                                         <div>
                                             <div class="manual-unit-panel-title">All Units</div>
@@ -3581,12 +3696,27 @@
 
                             <div class="settings-form-group">
                                 <label class="settings-form-label" style="font-size: 16px; margin-bottom: 16px;">
-                                    Timetable Units (${timetableUnitsList.length} units from Study Section)
+                                    Timetable Units Overview (${timetableUnitsList.length})
                                 </label>
-                                <div id="timetableUnitsContainer" style="max-height: 500px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 6px; padding: 12px; background: var(--bg-primary); display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px;">
+                                <div class="settings-validation-card">
+                                    <div>Computed units for generation: <strong>${unitsValidation.computed_units_count || 0}</strong></div>
+                                    <div>Total eligible units count: <strong>${unitsValidation.total_units_count || 0}</strong></div>
+                                    <div class="settings-validation-status">
+                                        ${unitsValidation.all_included ? 'All eligible units are included in the total count.' : 'Some eligible units are missing from the total count.'}
+                                    </div>
+                                </div>
+                                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                                    <input type="text" id="timetableUnitsSearch" class="manual-unit-search" placeholder="Search units..." style="flex: 1;"/>
+                                    <span style="font-size: 12px; color: var(--text-secondary); white-space: nowrap;">
+                                        <i class="fas fa-info-circle" style="margin-right: 6px;"></i>Overview only
+                                    </span>
+                                </div>
+                                <div id="timetableUnitsContainer" style="max-height: 520px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 6px; padding: 12px; background: var(--bg-primary); display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px;">
                                     ${timetableUnitsList.length > 0 ? timetableUnitsList.map(unit => `
-                                        <div class="unit-card-compact" 
-                                             data-unit-id="${unit.id}" 
+                                        <div class="unit-card-compact"
+                                             data-unit-id="${unit.id}"
+                                             data-unit-code="${(unit.code || '').replace(/"/g, '&quot;')}"
+                                             data-unit-name="${(unit.name || '').replace(/"/g, '&quot;')}"
                                              style="padding: 10px; background: var(--bg-card); border-radius: 6px; transition: all 0.2s; position: relative; border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 8px;"
                                              onmouseenter="this.style.borderColor='var(--primary-color)'; this.style.boxShadow='0 2px 8px rgba(30, 64, 175, 0.15)'"
                                              onmouseleave="this.style.borderColor='var(--border-color)'; this.style.boxShadow='none'">
@@ -3595,30 +3725,117 @@
                                                     <div style="font-weight: 600; color: var(--text-primary); font-size: 13px; line-height: 1.3; margin-bottom: 3px;">${unit.code}</div>
                                                     <div style="font-size: 11px; color: var(--text-secondary); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${unit.name}</div>
                                                 </div>
+                                            </div>
+                                        </div>
+                                    `).join('') : '<div style="padding: 40px; text-align: center; color: var(--text-muted); font-size: 14px; grid-column: 1 / -1;">No units found in Study Section. Ensure students have signed in for the selected academic year.</div>'}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Unit Settings Content -->
+                        <div id="settingsContentUnitSettings" style="display: ${settingsActiveTab === 'unitSettings' ? 'block' : 'none'};">
+                            <div class="settings-form-group">
+                                <label class="settings-form-label" style="font-size: 16px; margin-bottom: 10px;">
+                                    Timetable Units Management
+                                </label>
+                                <div class="settings-help-text" style="margin-top: 0; margin-bottom: 12px;">
+                                    Allocate units to <strong>rooms</strong> and control <strong>frequency</strong> (times per week) to allow multiple occurrences of the same unit in the timetable.
+                                </div>
+                                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                                    <input type="text" id="unitSettingsSearch" class="manual-unit-search" placeholder="Search units..." style="flex: 1;"/>
+                                </div>
+                                <div id="unitSettingsContainer" style="max-height: 560px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 6px; padding: 12px; background: var(--bg-primary); display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px;">
+                                    ${timetableUnitsList.length > 0 ? timetableUnitsList.map(unit => `
+                                        <div class="unit-card-compact" 
+                                             data-unit-id="${unit.id}"
+                                             data-unit-code="${(unit.code || '').replace(/"/g, '&quot;')}"
+                                             data-unit-name="${(unit.name || '').replace(/"/g, '&quot;')}"
+                                             style="padding: 10px; background: var(--bg-card); border-radius: 6px; transition: all 0.2s; position: relative; border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 8px;"
+                                             onmouseenter="this.style.borderColor='var(--primary-color)'; this.style.boxShadow='0 2px 8px rgba(30, 64, 175, 0.15)'"
+                                             onmouseleave="this.style.borderColor='var(--border-color)'; this.style.boxShadow='none'">
+                                            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                                                <div style="flex: 1; min-width: 0;">
+                                                    <div style="font-weight: 700; color: var(--text-primary); font-size: 13px; line-height: 1.3; margin-bottom: 3px;">${unit.code}</div>
+                                                    <div style="font-size: 11px; color: var(--text-secondary); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${unit.name}</div>
+                                                </div>
                                                 <button onclick="showUnitClassrooms(${unit.id}, event.target.closest('.unit-card-compact'))" 
-                                                        style="padding: 4px 8px; background: var(--primary-color); color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 10px; font-weight: 500; white-space: nowrap; transition: all 0.2s;"
+                                                        style="padding: 4px 8px; background: var(--primary-color); color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 10px; font-weight: 600; white-space: nowrap; transition: all 0.2s;"
                                                         onmouseenter="this.style.background='var(--primary-light)'; this.style.transform='scale(1.05)'"
                                                         onmouseleave="this.style.background='var(--primary-color)'; this.style.transform='scale(1)'"
-                                                        title="Assign Classrooms">
-                                                    <i class="fas fa-door-open" style="margin-right: 3px;"></i>Rooms
+                                                        title="Allocate rooms">
+                                                    <i class="fas fa-door-open" style="margin-right: 4px;"></i>Rooms
                                                 </button>
                                             </div>
-                                            <div style="display: flex; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border-color);">
-                                                <label style="font-size: 11px; color: var(--text-secondary); font-weight: 500; white-space: nowrap;">Times/Week:</label>
+                                            <div style="display: flex; align-items: center; gap: 8px; padding-top: 6px; border-top: 1px solid var(--border-color);">
+                                                <label style="font-size: 11px; color: var(--text-secondary); font-weight: 600; white-space: nowrap;">Times/Week</label>
                                                 <input type="number" 
                                                        id="timesPerWeek_${unit.id}"
                                                        value="${unit.times_per_week || 1}"
                                                        min="1" 
                                                        max="20"
                                                        onchange="updateUnitTimesPerWeek(${unit.id}, this.value)"
-                                                       style="width: 50px; padding: 4px 6px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-primary); font-size: 12px; font-weight: 600; text-align: center; transition: all 0.2s;"
+                                                       style="width: 54px; padding: 4px 6px; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-primary); font-size: 12px; font-weight: 700; text-align: center; transition: all 0.2s;"
                                                        onfocus="this.style.borderColor='var(--primary-color)'; this.style.background='var(--bg-card)'"
                                                        onblur="this.style.borderColor='var(--border-color)'; this.style.background='var(--bg-primary)'">
+                                                <span style="font-size: 11px; color: var(--text-secondary);">occurrences/week</span>
                                             </div>
                                         </div>
-                                    `).join('') : '<div style="padding: 40px; text-align: center; color: var(--text-muted); font-size: 14px; grid-column: 1 / -1;">No units found in Study Section. Ensure students have signed in for the selected academic year.</div>'}
+                                    `).join('') : '<div style="padding: 40px; text-align: center; color: var(--text-muted); font-size: 14px; grid-column: 1 / -1;">No units found for the selected period.</div>'}
                                 </div>
                             </div>
+                        </div>
+
+                        <!-- Assign Units Content -->
+                        <div id="settingsContentAssignUnits" style="display: ${settingsActiveTab === 'assignUnits' ? 'block' : 'none'};">
+                            ${!isRegistrar ? `
+                                <div style="padding: 14px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-primary); color: var(--text-secondary);">
+                                    <i class="fas fa-lock" style="margin-right: 8px;"></i>
+                                    Only users with Registrar role can assign units.
+                                </div>
+                            ` : `
+                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap;">
+                                    <div style="font-size: 12px; color: var(--text-secondary);">
+                                        Assign units to lecturers for the selected academic period.
+                                    </div>
+                                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                        <button class="settings-action-btn" id="runAutoAssignBtn" onclick="runAutoAssignUnits().then(() => showSettingsDialog())">
+                                            <i class="fas fa-magic" style="margin-right: 6px;"></i>Run Auto-Assign
+                                        </button>
+                                        <button class="settings-action-btn" id="clearAssignmentsBtn" onclick="clearAllAssignedUnits().then(() => showSettingsDialog())" style="background: var(--danger-color);">
+                                            <i class="fas fa-trash" style="margin-right: 6px;"></i>Remove All Assigned Units
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div style="border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; background: var(--bg-card);">
+                                    <div style="max-height: 560px; overflow: auto;">
+                                        <table style="width: 100%; border-collapse: collapse;">
+                                            <thead>
+                                                <tr style="background: var(--bg-primary);">
+                                                    <th style="padding: 10px 12px; text-align: left; font-size: 12px; color: var(--text-secondary); border-bottom: 1px solid var(--border-color);">Lecturer</th>
+                                                    <th style="padding: 10px 12px; text-align: left; font-size: 12px; color: var(--text-secondary); border-bottom: 1px solid var(--border-color);">Department</th>
+                                                    <th style="padding: 10px 12px; text-align: right; font-size: 12px; color: var(--text-secondary); border-bottom: 1px solid var(--border-color);">Assigned Units</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                ${(() => {
+                                                    if (!lecturerSummary) return `<tr><td colspan="3" style="padding: 14px; color: var(--text-muted);"><i class="fas fa-spinner fa-spin"></i> Loading...</td></tr>`;
+                                                    if (!lecturerSummary.success) return `<tr><td colspan="3" style="padding: 14px; color: var(--danger-color);">${lecturerSummary.error || 'Failed to load.'}</td></tr>`;
+                                                    const lecturers = lecturerSummary.lecturers || [];
+                                                    if (lecturers.length === 0) return `<tr><td colspan="3" style="padding: 14px; color: var(--text-muted);">No lecturers found.</td></tr>`;
+                                                    return lecturers.map(l => `
+                                                        <tr>
+                                                            <td style="padding: 10px 12px; border-bottom: 1px solid var(--border-color);">${l.name || 'N/A'}</td>
+                                                            <td style="padding: 10px 12px; border-bottom: 1px solid var(--border-color);">${l.department || 'Unassigned'}</td>
+                                                            <td style="padding: 10px 12px; border-bottom: 1px solid var(--border-color); text-align: right; font-weight: 700;">${l.units_count || 0}</td>
+                                                        </tr>
+                                                    `).join('');
+                                                })()}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            `}
                         </div>
                     </div>
                 </div>
@@ -3633,6 +3850,10 @@
                 </div>
             `;
             showDialog('Settings', content);
+            const dialogCard = dialogOverlay ? dialogOverlay.querySelector('.dialog-card') : null;
+            if (dialogCard) {
+                dialogCard.classList.add('dialog-card--timeapp-settings');
+            }
 
             // Add event listeners to radio buttons
             setTimeout(() => {
@@ -3665,6 +3886,24 @@
                 });
 
                 setupManualUnitAssignment(timetableUnitsList);
+
+                function wireUnitSearch(inputId, containerId) {
+                    const input = document.getElementById(inputId);
+                    const container = document.getElementById(containerId);
+                    if (!input || !container) return;
+                    input.oninput = () => {
+                        const q = (input.value || '').trim().toLowerCase();
+                        const cards = container.querySelectorAll('.unit-card-compact');
+                        cards.forEach(card => {
+                            const code = (card.getAttribute('data-unit-code') || '').toLowerCase();
+                            const name = (card.getAttribute('data-unit-name') || '').toLowerCase();
+                            const hit = !q || code.includes(q) || name.includes(q);
+                            card.style.display = hit ? '' : 'none';
+                        });
+                    };
+                }
+                wireUnitSearch('timetableUnitsSearch', 'timetableUnitsContainer');
+                wireUnitSearch('unitSettingsSearch', 'unitSettingsContainer');
             }, 100);
         }
 
@@ -3676,6 +3915,179 @@
         function showSettingsTabContent(tabName) {
             // This can be used for hover preview if needed
             // For now, we'll use click to switch tabs
+        }
+
+        async function fetchLecturerAssignmentsSummary() {
+            const response = await fetch(API_URLS.lecturerAssignments, {
+                headers: { 'X-CSRFToken': getCookie('csrftoken') }
+            });
+            return await response.json();
+        }
+
+        function getSelectedYearSemester() {
+            const yearSelect = document.getElementById('academicYearSelect');
+            const semesterSelect = document.getElementById('semesterSelect');
+            const selectedYear = yearSelect ? yearSelect.value : '';
+            const selectedSemester = semesterSelect ? parseInt(semesterSelect.value) : null;
+            return { selectedYear, selectedSemester };
+        }
+
+        async function runAutoAssignUnits() {
+            if (!isRegistrar) {
+                showToast('error', 'Only users with Registrar role can auto-assign units.');
+                return;
+            }
+            const { selectedYear, selectedSemester } = getSelectedYearSemester();
+            const btn = document.getElementById('runAutoAssignBtn');
+            const original = btn ? btn.textContent : null;
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Assigning...';
+            }
+            try {
+                const response = await fetch(API_URLS.autoAssign, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({
+                        academic_year: selectedYear,
+                        semester: selectedSemester
+                    })
+                });
+                const data = await response.json();
+                if (data.success) {
+                    showToast('success', data.message || 'Auto-assignment completed.');
+                    if (data.missing_department_units && data.missing_department_units.length > 0) {
+                        showToast('warning', `${data.missing_department_units.length} unit(s) skipped: course department missing. Please update course departments.`);
+                    }
+                    if (data.skipped_no_teacher && data.skipped_no_teacher.length > 0) {
+                        showToast('warning', `${data.skipped_no_teacher.length} unit(s) skipped: no available teachers in matching departments.`);
+                    }
+                    if (selectedYear && selectedSemester) {
+                        updatePanelsForYearSemester(selectedYear, selectedSemester);
+                    }
+                } else {
+                    showToast('error', data.error || 'Failed to auto-assign units.');
+                }
+            } catch (error) {
+                showToast('error', `Error: ${error.message || 'Failed to auto-assign units.'}`);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = original || 'Run Auto-Assign';
+                }
+            }
+        }
+
+        async function clearAllAssignedUnits() {
+            if (!isRegistrar) {
+                showToast('error', 'Only users with Registrar role can remove unit assignments.');
+                return;
+            }
+            const { selectedYear, selectedSemester } = getSelectedYearSemester();
+            const btn = document.getElementById('clearAssignmentsBtn');
+            const original = btn ? btn.textContent : null;
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Clearing...';
+            }
+            try {
+                const response = await fetch(API_URLS.clearUnitAssignments, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({
+                        academic_year: selectedYear,
+                        semester: selectedSemester
+                    })
+                });
+                const data = await response.json();
+                if (data.success) {
+                    showToast('success', data.message || 'Assignments cleared.');
+                    if (selectedYear && selectedSemester) {
+                        updatePanelsForYearSemester(selectedYear, selectedSemester);
+                    }
+                } else {
+                    showToast('error', data.error || 'Failed to clear assignments.');
+                }
+            } catch (error) {
+                showToast('error', `Error: ${error.message || 'Failed to clear assignments.'}`);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = original || 'Remove All Assigned Units';
+                }
+            }
+        }
+
+        async function openAutoAssignUnitsModal(isRefresh = false) {
+            if (!isRegistrar) {
+                showToast('error', 'Only users with Registrar role can manage unit assignments.');
+                return;
+            }
+
+            if (!isRefresh) {
+                showDialog('Auto-Assign Units', `
+                    <div style="padding: 14px; color: var(--text-secondary);">
+                        <i class="fas fa-spinner fa-spin"></i> Loading lecturers...
+                    </div>
+                `);
+            }
+
+            try {
+                const summary = await fetchLecturerAssignmentsSummary();
+                if (!summary.success) {
+                    showDialog('Auto-Assign Units', `<div style="padding: 14px; color: var(--danger-color);">${summary.error || 'Failed to load lecturers.'}</div>`);
+                    return;
+                }
+
+                const lecturers = summary.lecturers || [];
+                const tableRows = lecturers.map(l => `
+                    <tr>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid var(--border-color);">${l.name || 'N/A'}</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid var(--border-color);">${l.department || 'Unassigned'}</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid var(--border-color); text-align: right; font-weight: 600;">${l.units_count || 0}</td>
+                    </tr>
+                `).join('');
+
+                const content = `
+                    <div style="display: flex; flex-direction: column; gap: 12px;">
+                        <div style="display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;">
+                            <button class="settings-action-btn" id="runAutoAssignBtn" onclick="runAutoAssignUnits()">Run Auto-Assign</button>
+                            <button class="settings-action-btn" id="clearAssignmentsBtn" onclick="clearAllAssignedUnits()" style="background: var(--danger-color);">Remove All Assigned Units</button>
+                        </div>
+
+                        <div style="font-size: 12px; color: var(--text-secondary);">
+                            Showing ${lecturers.length} lecturer(s).
+                        </div>
+
+                        <div style="border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; background: var(--bg-card);">
+                            <div style="max-height: 420px; overflow: auto;">
+                                <table style="width: 100%; border-collapse: collapse;">
+                                    <thead>
+                                        <tr style="background: var(--bg-primary);">
+                                            <th style="padding: 10px 12px; text-align: left; font-size: 12px; color: var(--text-secondary); border-bottom: 1px solid var(--border-color);">Lecturer</th>
+                                            <th style="padding: 10px 12px; text-align: left; font-size: 12px; color: var(--text-secondary); border-bottom: 1px solid var(--border-color);">Department</th>
+                                            <th style="padding: 10px 12px; text-align: right; font-size: 12px; color: var(--text-secondary); border-bottom: 1px solid var(--border-color);">Assigned Units</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        ${tableRows || `<tr><td colspan="3" style="padding: 14px; color: var(--text-muted);">No lecturers found.</td></tr>`}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                `;
+
+                showDialog('Auto-Assign Units', content);
+            } catch (error) {
+                showDialog('Auto-Assign Units', `<div style="padding: 14px; color: var(--danger-color);">Failed to load lecturers: ${error.message}</div>`);
+            }
         }
 
         // Unit times per week update function

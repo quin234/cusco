@@ -1,4 +1,5 @@
 from django import forms
+import re
 from django.contrib.auth.forms import UserCreationForm
 from .models import (
     College, CustomUser, Student, CollegeCourse, CollegeUnit,
@@ -44,25 +45,38 @@ class UserRegistrationForm(forms.ModelForm):
         password_confirm = cleaned_data.get('password_confirm')
         
         if password and password_confirm and password != password_confirm:
-            raise forms.ValidationError("Passwords do not match.")
+            self.add_error('password_confirm', "Passwords do not match.")
+
+        if password:
+            if len(password) < 6:
+                self.add_error('password', "Password must be at least 6 characters long.")
+            if not re.search(r'[A-Z]', password):
+                self.add_error('password', "Password must include at least one uppercase letter.")
+            if not re.search(r'[a-z]', password):
+                self.add_error('password', "Password must include at least one lowercase letter.")
+            if not re.search(r'[^A-Za-z0-9]', password):
+                self.add_error('password', "Password must include at least one special character.")
         
         return cleaned_data
 
 
 class DirectorRegistrationForm(forms.ModelForm):
     """Form for director registration (personal info only)"""
-    password = forms.CharField(widget=forms.PasswordInput(attrs={'class': 'form-input'}))
-    password_confirm = forms.CharField(widget=forms.PasswordInput(attrs={'class': 'form-input'}), label='Confirm Password')
+    password = forms.CharField(widget=forms.PasswordInput(attrs={'class': 'form-input', 'placeholder': 'Password *'}))
+    password_confirm = forms.CharField(
+        widget=forms.PasswordInput(attrs={'class': 'form-input', 'placeholder': 'Confirm password *'}),
+        label='Confirm Password'
+    )
 
     class Meta:
         model = CustomUser
         fields = ['username', 'email', 'first_name', 'last_name', 'phone', 'password']
         widgets = {
-            'username': forms.TextInput(attrs={'class': 'form-input'}),
-            'email': forms.EmailInput(attrs={'class': 'form-input'}),
-            'first_name': forms.TextInput(attrs={'class': 'form-input'}),
-            'last_name': forms.TextInput(attrs={'class': 'form-input'}),
-            'phone': forms.TextInput(attrs={'class': 'form-input'}),
+            'username': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Username *'}),
+            'email': forms.EmailInput(attrs={'class': 'form-input', 'placeholder': 'Email *'}),
+            'first_name': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'First name'}),
+            'last_name': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Last name'}),
+            'phone': forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Phone'}),
         }
 
     def clean(self):
@@ -71,14 +85,24 @@ class DirectorRegistrationForm(forms.ModelForm):
         password_confirm = cleaned_data.get('password_confirm')
 
         if password and password_confirm and password != password_confirm:
-            raise forms.ValidationError("Passwords do not match.")
+            self.add_error('password_confirm', "Passwords do not match.")
+
+        if password:
+            if len(password) < 6:
+                self.add_error('password', "Password must be at least 6 characters long.")
+            if not re.search(r'[A-Z]', password):
+                self.add_error('password', "Password must include at least one uppercase letter.")
+            if not re.search(r'[a-z]', password):
+                self.add_error('password', "Password must include at least one lowercase letter.")
+            if not re.search(r'[^A-Za-z0-9]', password):
+                self.add_error('password', "Password must include at least one special character.")
 
         username = cleaned_data.get('username')
         email = cleaned_data.get('email')
         if username and CustomUser.objects.filter(username=username).exists():
-            raise forms.ValidationError("Username already exists.")
+            self.add_error('username', "Username already exists.")
         if email and CustomUser.objects.filter(email=email).exists():
-            raise forms.ValidationError("Email already exists.")
+            self.add_error('email', "Email already exists.")
 
         return cleaned_data
 

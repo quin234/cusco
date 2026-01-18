@@ -10,7 +10,7 @@ urlpatterns = [
     path('admin/login/', views.admin_login_page, name='admin_login'),
     path('admin/register/', views.register_page, name='admin_register'),
     path('admin/register/director/', views.director_register, name='director_register'),
-    path('register/director/', views.cusco_director_register, name='cusco_director_register'),
+    # path('register/director/', views.cusco_director_register, name='cusco_director_register'),
     
     # Password Reset
     path('admin/password-reset/', views.password_reset_request, name='password_reset_request'),

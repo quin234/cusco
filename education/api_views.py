@@ -2044,6 +2044,8 @@ def api_lecturers_list(request, college_slug):
                 'phone': user.phone or '',
                 'role': user.role,
                 'role_display': user.get_role_display(),
+                'department_id': user.department.id if user.department else None,
+                'department_name': user.department.department_name if user.department else None,
                 'assigned_units_count': user.assigned_units_count,
                 'status': 'active' if user.is_active else 'inactive'
             })
@@ -2079,6 +2081,15 @@ def api_lecturers_list(request, college_slug):
         allowed_roles = ['lecturer', 'reception']
         if role not in allowed_roles:
             return JsonResponse({'error': f'Invalid role. Only {", ".join(allowed_roles)} roles are allowed.'}, status=400)
+
+        department = None
+        department_id = data.get('department_id') or data.get('department')
+        if department_id:
+            from accounts.models import Department
+            try:
+                department = Department.objects.get(pk=department_id, college=college)
+            except Department.DoesNotExist:
+                return JsonResponse({'error': 'Invalid department selected.'}, status=400)
         
         lecturer = CustomUser.objects.create_user(
             username=data.get('username', ''),
@@ -2089,6 +2100,7 @@ def api_lecturers_list(request, college_slug):
             phone=data.get('phone', ''),
             role=role,
             college=college,
+            department=department,
             is_active=True
         )
         
@@ -2103,6 +2115,8 @@ def api_lecturers_list(request, college_slug):
             'email': lecturer.email or '',
             'phone': lecturer.phone or '',
             'role': lecturer.role,
+            'department_id': lecturer.department.id if lecturer.department else None,
+            'department_name': lecturer.department.department_name if lecturer.department else None,
             'assigned_units_count': assigned_units_count,
             'status': 'active'
         }, status=201)
@@ -2142,6 +2156,16 @@ def api_lecturers_list(request, college_slug):
         lecturer.last_name = data.get('last_name', lecturer.last_name)
         lecturer.email = data.get('email', lecturer.email)
         lecturer.phone = data.get('phone', lecturer.phone)
+        if 'department_id' in data or 'department' in data:
+            department_id = data.get('department_id') or data.get('department')
+            if department_id:
+                from accounts.models import Department
+                try:
+                    lecturer.department = Department.objects.get(pk=department_id, college=college)
+                except Department.DoesNotExist:
+                    return JsonResponse({'error': 'Invalid department selected.'}, status=400)
+            else:
+                lecturer.department = None
         if data.get('password'):
             lecturer.set_password(data.get('password'))
         lecturer.save()
@@ -2157,6 +2181,8 @@ def api_lecturers_list(request, college_slug):
             'email': lecturer.email or '',
             'phone': lecturer.phone or '',
             'role': lecturer.role,
+            'department_id': lecturer.department.id if lecturer.department else None,
+            'department_name': lecturer.department.department_name if lecturer.department else None,
             'assigned_units_count': assigned_units_count,
             'status': 'active' if lecturer.is_active else 'inactive'
         })
@@ -2218,6 +2244,8 @@ def api_lecturer_detail(request, college_slug, pk):
             'email': lecturer.email or '',
             'phone': lecturer.phone or '',
             'role': lecturer.role,
+            'department_id': lecturer.department.id if lecturer.department else None,
+            'department_name': lecturer.department.department_name if lecturer.department else None,
             'assigned_units_count': assigned_units_count,
             'status': 'active' if lecturer.is_active else 'inactive'
         })
@@ -2237,6 +2265,16 @@ def api_lecturer_detail(request, college_slug, pk):
         lecturer.last_name = data.get('last_name', lecturer.last_name)
         lecturer.email = data.get('email', lecturer.email)
         lecturer.phone = data.get('phone', lecturer.phone)
+        if 'department_id' in data or 'department' in data:
+            department_id = data.get('department_id') or data.get('department')
+            if department_id:
+                from accounts.models import Department
+                try:
+                    lecturer.department = Department.objects.get(pk=department_id, college=college)
+                except Department.DoesNotExist:
+                    return JsonResponse({'error': 'Invalid department selected.'}, status=400)
+            else:
+                lecturer.department = None
         if data.get('password'):
             lecturer.set_password(data.get('password'))
         lecturer.save()
@@ -2251,6 +2289,8 @@ def api_lecturer_detail(request, college_slug, pk):
             'email': lecturer.email or '',
             'phone': lecturer.phone or '',
             'assigned_units_count': assigned_units_count,
+            'department_id': lecturer.department.id if lecturer.department else None,
+            'department_name': lecturer.department.department_name if lecturer.department else None,
             'status': 'active' if lecturer.is_active else 'inactive'
         })
     

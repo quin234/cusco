@@ -71,13 +71,12 @@ def server_error_view(request):
     }, status=500)
 
 
-def cusco_landing(request):
-    """Placeholder landing page for cusco.co.ke domain"""
-    # TODO: Implement custom logic for cusco.co.ke default route
-    # This is a placeholder - replace with your custom view logic
-    return render(request, 'cusco_landing.html', {
-        'domain': getattr(request, 'domain', 'cusco.co.ke'),
-    })
+# def cusco_landing(request):
+#     """Placeholder landing page for cusco.co.ke domain"""
+#     # Disabled: cusco.co.ke access removed.
+#     # return render(request, 'cusco_landing.html', {
+#     #     'domain': getattr(request, 'domain', 'cusco.co.ke'),
+#     # })
 
 
 PENDING_COLLEGE_NAME = 'Pending College'
@@ -102,50 +101,51 @@ def get_missing_college_fields(college):
     return missing
 
 
-def cusco_director_register(request):
-    """Director registration for cusco.co.ke domain only."""
-    if not getattr(request, 'is_cusco_domain', False):
-        raise Http404("Registration is not available on this domain.")
-
-    if request.user.is_authenticated:
-        return redirect('director_dashboard')
-
-    if request.method == 'POST':
-        form = DirectorRegistrationForm(request.POST)
-        if form.is_valid():
-            with transaction.atomic():
-                director_data = form.cleaned_data
-                pending_email = f"{PENDING_EMAIL_PREFIX}{uuid.uuid4().hex}@cusco.co.ke"
-                college = College.objects.create(
-                    name=PENDING_COLLEGE_NAME,
-                    address='',
-                    county='',
-                    email=pending_email,
-                    phone='',
-                    principal_name='',
-                    registration_status='active'
-                )
-
-                user = CustomUser.objects.create_user(
-                    username=director_data['username'],
-                    email=director_data['email'],
-                    password=director_data['password'],
-                    first_name=director_data.get('first_name', ''),
-                    last_name=director_data.get('last_name', ''),
-                    phone=director_data.get('phone', ''),
-                    role='director',
-                    college=college
-                )
-
-            login(request, user)
-            messages.success(request, 'Director account created. Please complete college information.')
-            return redirect('director_dashboard')
-    else:
-        form = DirectorRegistrationForm()
-
-    return render(request, 'education/director/register.html', {
-        'form': form
-    })
+# def cusco_director_register(request):
+#     """Director registration for cusco.co.ke domain only."""
+#     # Disabled: cusco.co.ke access removed.
+#     # if not getattr(request, 'is_cusco_domain', False):
+#     #     raise Http404("Registration is not available on this domain.")
+#     #
+#     # if request.user.is_authenticated:
+#     #     return redirect('director_dashboard')
+#     #
+#     # if request.method == 'POST':
+#     #     form = DirectorRegistrationForm(request.POST)
+#     #     if form.is_valid():
+#     #         with transaction.atomic():
+#     #             director_data = form.cleaned_data
+#     #             pending_email = f"{PENDING_EMAIL_PREFIX}{uuid.uuid4().hex}@cusco.co.ke"
+#     #             college = College.objects.create(
+#     #                 name=PENDING_COLLEGE_NAME,
+#     #                 address='',
+#     #                 county='',
+#     #                 email=pending_email,
+#     #                 phone='',
+#     #                 principal_name='',
+#     #                 registration_status='active'
+#     #             )
+#     #
+#     #             user = CustomUser.objects.create_user(
+#     #                 username=director_data['username'],
+#     #                 email=director_data['email'],
+#     #                 password=director_data['password'],
+#     #                 first_name=director_data.get('first_name', ''),
+#     #                 last_name=director_data.get('last_name', ''),
+#     #                 phone=director_data.get('phone', ''),
+#     #                 role='director',
+#     #                 college=college
+#     #             )
+#     #
+#     #         login(request, user)
+#     #         messages.success(request, 'Director account created. Please complete college information.')
+#     #         return redirect('director_dashboard')
+#     # else:
+#     #     form = DirectorRegistrationForm()
+#     #
+#     # return render(request, 'education/director/register.html', {
+#     #     'form': form
+#     # })
 
 
 def director_register(request):
@@ -196,10 +196,7 @@ def director_register(request):
 
 def college_registration_landing(request):
     """Render the college registration landing page"""
-    # Check if this is the cusco domain and route accordingly
-    if getattr(request, 'is_cusco_domain', False):
-        return cusco_landing(request)
-    
+    # Cusco domain routing disabled.
     # Original logic for smartcampus.co.ke
     if request.user.is_authenticated:
         if request.user.is_super_admin():
@@ -1142,6 +1139,19 @@ def director_dashboard(request):
     principals = CustomUser.objects.filter(college__in=all_colleges, role='principal')
     registrars = CustomUser.objects.filter(college__in=all_colleges, role='registrar')
     accountants = CustomUser.objects.filter(college__in=all_colleges, role='accounts_officer')
+    staff_users = CustomUser.objects.filter(
+        college__in=all_colleges
+    ).exclude(
+        role__in=['super_admin', 'director']
+    ).select_related(
+        'college'
+    ).order_by(
+        'college__name',
+        'role',
+        'first_name',
+        'last_name',
+        'username'
+    )
     
     context = {
         'college': selected_campus,
@@ -1156,6 +1166,7 @@ def director_dashboard(request):
         'principals': principals,
         'registrars': registrars,
         'accountants': accountants,
+        'staff_users': staff_users,
         # Accounts dashboard analytics
         'current_academic_year': current_academic_year,
         'current_semester': current_semester,

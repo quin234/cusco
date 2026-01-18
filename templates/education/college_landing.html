@@ -2240,6 +2240,12 @@
             color: var(--text-color);
             font-size: 14px;
         }
+
+        /* Unit form: when course select expands (size>1), keep it usable in modals */
+        #unit-course.is-expanded {
+            overflow-y: auto;
+            max-height: 280px;
+        }
         /* Grade badges */
         .badge-grade-A { background: #64748b; }
         .badge-grade-B { background: #475569; }
@@ -4178,8 +4184,9 @@
                         </div>
                         
                         <div id="course-units-loading" style="display: none; text-align: center; padding: 60px 20px;">
-                            <i class="fas fa-spinner fa-spin" style="font-size: 32px; color: var(--primary-color);"></i>
-                            <p style="margin-top: 16px; color: var(--text-secondary);">Loading course units...</p>
+                            <p style="margin: 0; color: var(--text-secondary); font-size: 14px;">
+                                Search for a course to view its units.
+                            </p>
                         </div>
                     </div>
                 </div>
@@ -4212,9 +4219,9 @@
                     <button class="btn btn-primary" onclick="openUnitModal()">
                         <i class="fas fa-plus"></i> Add New Unit
                     </button>
-                    <button class="btn btn-secondary" id="assign-units-btn" onclick="assignUnitsToTeachers()">
-                        <i class="fas fa-user-check"></i> Assign Units
-                    </button>
+                    <!-- <button class="btn btn-secondary" id="assign-units-btn" onclick="assignUnitsToTeachers()">
+                        <i class="fas fa-user-check"></i> Assign Units Randomly
+                    </button> -->
                 </div>
             </div>
             <div id="assign-units-message" style="margin-top: 12px; margin-bottom: 0; display: none;"></div>
@@ -7128,6 +7135,12 @@
                         <label class="form-label">Phone</label>
                         <input type="tel" id="lecturer-phone" class="form-input">
                     </div>
+                    <div class="form-group">
+                        <label class="form-label">Department <span class="required">*</span></label>
+                        <select id="lecturer-department" class="form-input" required>
+                            <option value="">Select Department</option>
+                        </select>
+                    </div>
                     <div class="form-group" id="lecturer-role-group" style="display: none;">
                         <label class="form-label">Role</label>
                         <div style="display: flex; align-items: center; gap: 12px;">
@@ -8852,6 +8865,31 @@
                 console.error('Error loading courses for unit form:', error);
             }
         }
+
+        // Make long course lists usable in the unit form.
+        // Expands the native <select> into a scrollable list while focused.
+        (function setupUnitCourseSelectScrollability() {
+            const courseSelect = document.getElementById('unit-course');
+            if (!courseSelect) return;
+
+            const expand = () => {
+                const optionCount = courseSelect.options ? courseSelect.options.length : 0;
+                if (optionCount > 10) {
+                    courseSelect.size = 10;
+                    courseSelect.classList.add('is-expanded');
+                }
+            };
+
+            const collapse = () => {
+                courseSelect.size = 0; // reset to default rendering
+                courseSelect.classList.remove('is-expanded');
+            };
+
+            courseSelect.addEventListener('mousedown', expand);
+            courseSelect.addEventListener('focus', expand);
+            courseSelect.addEventListener('change', collapse);
+            courseSelect.addEventListener('blur', collapse);
+        })();
         
         // Populate semester options based on college settings
         async function populateUnitSemesterOptions() {
@@ -9834,12 +9872,43 @@
             openModal('department-modal');
         }
 
-        function openLecturerModal() {
+        async function loadLecturerDepartments(selectedDepartmentId = '') {
+            const lecturerDepartment = document.getElementById('lecturer-department');
+            if (!lecturerDepartment || !window.LandingData || !window.LandingData.fetchDepartments) {
+                return;
+            }
+
+            try {
+                const data = await window.LandingData.fetchDepartments(1, '', true);
+                lecturerDepartment.innerHTML = '<option value="">Select Department</option>';
+
+                if (data && data.results) {
+                    data.results.forEach((dept) => {
+                        const option = document.createElement('option');
+                        option.value = dept.id;
+                        option.textContent = dept.name || dept.department_name || 'Unnamed Department';
+                        lecturerDepartment.appendChild(option);
+                    });
+                }
+
+                if (selectedDepartmentId) {
+                    lecturerDepartment.value = String(selectedDepartmentId);
+                }
+            } catch (error) {
+                console.error('Error loading lecturer departments:', error);
+            }
+        }
+
+        async function openLecturerModal() {
             document.getElementById('lecturer-modal-title').textContent = 'Add New Lecturer';
             document.getElementById('lecturer-form').dataset.editId = '';
             document.getElementById('lecturer-form').dataset.originalRole = '';
             document.getElementById('lecturer-password-group').style.display = 'block';
             document.getElementById('lecturer-password').required = true;
+            // For new lecturers, keep password masked
+            document.getElementById('lecturer-password').type = 'password';
+            document.getElementById('lecturer-password').value = '';
+            document.getElementById('lecturer-password').placeholder = '';
             
             // Update submit button text
             const submitBtn = document.getElementById('lecturer-submit-btn');
@@ -9866,6 +9935,11 @@
             
             // Reset form
             document.getElementById('lecturer-form').reset();
+            await loadLecturerDepartments();
+            const lecturerDepartment = document.getElementById('lecturer-department');
+            if (lecturerDepartment) {
+                lecturerDepartment.value = '';
+            }
             
             openModal('lecturer-modal');
         }
@@ -10061,7 +10135,8 @@
                     first_name: document.getElementById('lecturer-first-name').value,
                     last_name: document.getElementById('lecturer-last-name').value,
                     email: document.getElementById('lecturer-email').value,
-                    phone: document.getElementById('lecturer-phone').value
+                    phone: document.getElementById('lecturer-phone').value,
+                    department_id: document.getElementById('lecturer-department').value || ''
                 };
                 
                 if (!editId) {
@@ -16222,8 +16297,12 @@
         const originalEditLecturer = window.editLecturer;
         window.editLecturer = async function(id) {
             document.getElementById('lecturer-modal-title').textContent = 'Edit Lecturer';
-            document.getElementById('lecturer-password-group').style.display = 'none';
             document.getElementById('lecturer-password').required = false;
+            // For edits, password is optional (leave blank to keep current password) and visible as plain text
+            document.getElementById('lecturer-password-group').style.display = 'block';
+            document.getElementById('lecturer-password').type = 'text';
+            document.getElementById('lecturer-password').value = '';
+            document.getElementById('lecturer-password').placeholder = 'Leave blank to keep current password';
             
             // Update submit button text
             const submitBtn = document.getElementById('lecturer-submit-btn');

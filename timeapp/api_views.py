@@ -70,7 +70,7 @@ def resolve_units_for_student_new_logic(college, student, academic_year):
     course_units = CollegeCourseUnit.objects.filter(
         college=college,
         course=student.course
-    ).select_related('unit').distinct()
+    ).select_related('unit', 'course').distinct()
     
     # Filter to only include units from eligible semesters (current + immediate previous only)
     # Never include future semesters beyond student's current semester.
@@ -87,6 +87,236 @@ def resolve_units_for_student_new_logic(college, student, academic_year):
     return eligible_units
 
 
+@login_required
+@college_required
+@require_http_methods(["POST"])
+def api_auto_assign_units(request):
+    """Auto-assign eligible timetable units to teachers by department."""
+    if not request.user.is_registrar():
+        return JsonResponse({
+            'success': False,
+            'error': 'Only users with Registrar role can auto-assign units.'
+        }, status=403)
+
+    try:
+        college = request.user.college
+        try:
+            data = json.loads(request.body)
+        except (json.JSONDecodeError, TypeError):
+            data = {}
+
+        academic_year = data.get('academic_year') or college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
+        semester = data.get('semester') or college.current_semester or 1
+        try:
+            semester = int(semester)
+        except (TypeError, ValueError):
+            semester = college.current_semester or 1
+
+        lecturers = CustomUser.objects.filter(
+            college=college,
+            role='lecturer',
+            is_active=True
+        ).select_related('department').order_by('id')
+
+        if not lecturers.exists():
+            return JsonResponse({
+                'success': False,
+                'error': 'No available teachers found for assignment.'
+            }, status=400)
+
+        teachers_by_department = defaultdict(list)
+        for lecturer in lecturers:
+            if lecturer.department_id:
+                teachers_by_department[lecturer.department_id].append(lecturer)
+
+        if not teachers_by_department:
+            return JsonResponse({
+                'success': False,
+                'error': 'No available teachers with departments found for assignment.'
+            }, status=400)
+
+        students_signed_in = StudentSemesterSignIn.objects.filter(
+            academic_year=academic_year,
+            student__college=college,
+            student__status='active'
+        ).select_related('student', 'student__course').distinct()
+
+        units_map = {}
+        for sign_in in students_signed_in:
+            student = sign_in.student
+            if not student.course:
+                continue
+            eligible_course_units = resolve_units_for_student_new_logic(college, student, academic_year)
+            for course_unit in eligible_course_units:
+                unit = course_unit.unit
+                entry = units_map.setdefault(unit.id, {
+                    'unit': unit,
+                    'courses': set()
+                })
+                if course_unit.course:
+                    entry['courses'].add(course_unit.course)
+
+        if not units_map:
+            return JsonResponse({
+                'success': False,
+                'error': 'No eligible units found for auto-assignment.'
+            }, status=400)
+
+        units_to_update = []
+        assigned_count = 0
+        skipped_existing = 0
+        missing_department_units = []
+        skipped_no_teacher = []
+        department_indices = defaultdict(int)
+
+        for unit_id, entry in sorted(units_map.items(), key=lambda item: item[1]['unit'].code):
+            unit = entry['unit']
+            if unit.assigned_lecturer_id:
+                skipped_existing += 1
+                continue
+
+            courses = set(entry['courses'])
+            if unit.course_id:
+                courses.add(unit.course)
+
+            missing_department = any(course.department_id is None for course in courses)
+            department_ids = {course.department_id for course in courses if course.department_id}
+
+            if missing_department or not department_ids:
+                missing_department_units.append({
+                    'unit_id': unit.id,
+                    'unit_code': unit.code,
+                    'unit_name': unit.name
+                })
+                continue
+
+            department_id = sorted(department_ids)[0]
+            available_teachers = teachers_by_department.get(department_id, [])
+            if not available_teachers:
+                skipped_no_teacher.append({
+                    'unit_id': unit.id,
+                    'unit_code': unit.code,
+                    'unit_name': unit.name
+                })
+                continue
+
+            teacher_index = department_indices[department_id] % len(available_teachers)
+            assigned_teacher = available_teachers[teacher_index]
+            department_indices[department_id] += 1
+
+            unit.assigned_lecturer = assigned_teacher
+            units_to_update.append(unit)
+            assigned_count += 1
+
+        if units_to_update:
+            CollegeUnit.objects.bulk_update(units_to_update, ['assigned_lecturer'])
+
+        from django.core.cache import cache
+        cache.delete(f'units:{college.id}:{academic_year}:{semester}')
+        cache.delete(f'teachers:{college.id}:{academic_year}:{semester}')
+
+        return JsonResponse({
+            'success': True,
+            'assigned_units': assigned_count,
+            'skipped_existing': skipped_existing,
+            'missing_department_units': missing_department_units,
+            'skipped_no_teacher': skipped_no_teacher,
+            'message': f'Assigned {assigned_count} unit(s) to teachers.'
+        })
+    except Exception as e:
+        return JsonResponse({
+            'success': False,
+            'error': str(e)
+        }, status=500)
+
+
+@login_required
+@college_required
+@require_http_methods(["POST"])
+def api_clear_unit_assignments(request):
+    """Remove all lecturer assignments from units within a college."""
+    if not request.user.is_registrar():
+        return JsonResponse({
+            'success': False,
+            'error': 'Only users with Registrar role can remove unit assignments.'
+        }, status=403)
+
+    try:
+        college = request.user.college
+        try:
+            data = json.loads(request.body)
+        except (json.JSONDecodeError, TypeError):
+            data = {}
+
+        academic_year = data.get('academic_year') or college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
+        semester = data.get('semester') or college.current_semester or 1
+        try:
+            semester = int(semester)
+        except (TypeError, ValueError):
+            semester = college.current_semester or 1
+
+        cleared_count = CollegeUnit.objects.filter(
+            college=college,
+            assigned_lecturer__isnull=False
+        ).update(assigned_lecturer=None)
+
+        from django.core.cache import cache
+        cache.delete(f'units:{college.id}:{academic_year}:{semester}')
+        cache.delete(f'teachers:{college.id}:{academic_year}:{semester}')
+
+        return JsonResponse({
+            'success': True,
+            'cleared_units': cleared_count,
+            'message': f'Cleared assignments for {cleared_count} unit(s).'
+        })
+    except Exception as e:
+        return JsonResponse({
+            'success': False,
+            'error': str(e)
+        }, status=500)
+
+
+@login_required
+@college_required
+@require_http_methods(["GET"])
+def api_lecturer_assignments_summary(request):
+    """Return lecturers with department and assigned unit counts."""
+    try:
+        college = request.user.college
+        lecturers = CustomUser.objects.filter(
+            college=college,
+            role='lecturer',
+            is_active=True
+        ).select_related('department').annotate(
+            units_count=Count(
+                'assigned_units',
+                filter=Q(assigned_units__college=college),
+                distinct=True
+            )
+        ).order_by('first_name', 'last_name', 'username')
+
+        lecturers_data = []
+        for lecturer in lecturers:
+            name = f"{lecturer.first_name} {lecturer.last_name}".strip() or lecturer.username
+            lecturers_data.append({
+                'id': lecturer.id,
+                'name': name,
+                'department': lecturer.department.department_name if lecturer.department else 'Unassigned',
+                'units_count': lecturer.units_count or 0
+            })
+
+        return JsonResponse({
+            'success': True,
+            'total': len(lecturers_data),
+            'lecturers': lecturers_data
+        })
+    except Exception as e:
+        return JsonResponse({
+            'success': False,
+            'error': str(e)
+        }, status=500)
+
+
 def get_or_create_draft_timetable(college, academic_year, semester):
     timetable, _ = TimeAppTimetable.objects.get_or_create(
         college=college,
@@ -101,6 +331,65 @@ def get_or_create_draft_timetable(college, academic_year, semester):
         }
     )
     return timetable
+
+
+@login_required
+@college_required
+@require_http_methods(["GET"])
+def api_timetable_units_validation(request):
+    """Validate counts for units eligible for timetable generation."""
+    try:
+        college = request.user.college
+        academic_year_param = request.GET.get('academic_year', '').strip()
+        semester_param = request.GET.get('semester', '').strip()
+
+        academic_year = academic_year_param or college.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"
+        semester = int(semester_param) if semester_param and semester_param.isdigit() else (college.current_semester or 1)
+
+        timetable_obj = get_or_create_draft_timetable(college, academic_year, semester)
+        manual_excluded_unit_ids = set(
+            TimeAppExcludedUnit.objects.filter(timetable=timetable_obj).values_list('unit_id', flat=True)
+        )
+
+        students_signed_in = StudentSemesterSignIn.objects.filter(
+            academic_year=academic_year,
+            student__college=college,
+            student__status='active'
+        ).select_related('student', 'student__course').distinct()
+
+        computed_unit_keys = set()
+        eligible_unit_keys = set()
+
+        for sign_in in students_signed_in:
+            student = sign_in.student
+            if not student.course:
+                continue
+            eligible_course_units = resolve_units_for_student_new_logic(college, student, academic_year)
+            for course_unit in eligible_course_units:
+                unit = course_unit.unit
+                unit_key = (unit.code, course_unit.year_of_study, course_unit.semester)
+                computed_unit_keys.add(unit_key)
+
+                if unit.id in manual_excluded_unit_ids:
+                    continue
+                if not unit.assigned_lecturer_id:
+                    continue
+                eligible_unit_keys.add(unit_key)
+
+        computed_count = len(eligible_unit_keys)
+        total_count = len(eligible_unit_keys)
+
+        return JsonResponse({
+            'success': True,
+            'computed_units_count': computed_count,
+            'total_units_count': total_count,
+            'all_included': computed_count == total_count
+        })
+    except Exception as e:
+        return JsonResponse({
+            'success': False,
+            'error': str(e)
+        }, status=500)
 
 
 def get_study_unit_context(college, academic_year, unit_id):
@@ -330,8 +619,8 @@ def api_units(request):
             course_assignments__course__students__status='active'
         ).distinct()
         
-        # Get total units count (all units in college)
-        total_units = CollegeUnit.objects.filter(college=college).count()
+        # Total units in DB (informational)
+        total_units_in_db = CollegeUnit.objects.filter(college=college).count()
         
         units_data = []
         seen_units = set()
@@ -370,11 +659,15 @@ def api_units(request):
                         'course_codes': course_codes
                     })
         
+        # Total eligible units for TimeApp (what "total" should represent in TimeApp UI)
+        total_eligible_units = len(units_data)
+
         response_data = {
             'success': True,
             'units': units_data,
-            'total': total_units,
-            'returned': len(units_data)
+            'total': total_eligible_units,
+            'returned': len(units_data),
+            'total_in_db': total_units_in_db
         }
         
         # Cache the response for 5 minutes (300 seconds)
