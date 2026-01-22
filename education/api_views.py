@@ -901,15 +901,17 @@ def api_units_list(request, college_slug):
         year = data.get('year', 1)
         semester = data.get('semester', 1)
         
-        # Validate year and semester if course is provided
+        # Validate semester against college's semesters_per_year (always required)
+        if semester > college.semesters_per_year:
+            return JsonResponse({
+                'error': f'Semester ({semester}) cannot exceed college semesters per year ({college.semesters_per_year})'
+            }, status=400)
+        
+        # Validate year if course is provided
         if course:
             if year > course.duration_years:
                 return JsonResponse({
                     'error': f'Year ({year}) cannot exceed course duration ({course.duration_years} years)'
-                }, status=400)
-            if semester > college.semesters_per_year:
-                return JsonResponse({
-                    'error': f'Semester ({semester}) cannot exceed college semesters per year ({college.semesters_per_year})'
                 }, status=400)
         
         # Validate assigned_lecturer_id if provided
@@ -923,16 +925,59 @@ def api_units_list(request, college_slug):
                     'error': f'Lecturer with ID {lecturer_id} not found or does not belong to this college'
                 }, status=404)
         
-        unit = CollegeUnit.objects.create(
-            college=college,
-            name=data.get('name', '').strip().upper(),
-            code=data.get('code', '').strip().upper(),
-            year=year,
-            semester=semester,
-            course=course,
-            global_unit_id=data.get('global_unit_id') if data.get('global_unit_id') else None,
-            assigned_lecturer=assigned_lecturer
-        )
+        # Validate required fields
+        name = data.get('name', '').strip()
+        code = data.get('code', '').strip()
+        if not name:
+            return JsonResponse({'error': 'Unit name is required'}, status=400)
+        if not code:
+            return JsonResponse({'error': 'Unit code is required'}, status=400)
+        
+        # Check for duplicate code
+        if CollegeUnit.objects.filter(college=college, code=code.upper()).exists():
+            return JsonResponse({
+                'error': f'A unit with code "{code.upper()}" already exists for this college'
+            }, status=400)
+        
+        try:
+            unit = CollegeUnit.objects.create(
+                college=college,
+                name=name.upper(),
+                code=code.upper(),
+                year=year,
+                semester=semester,
+                course=course,
+                global_unit_id=data.get('global_unit_id') if data.get('global_unit_id') else None,
+                assigned_lecturer=assigned_lecturer
+            )
+        except Exception as e:
+            # Handle validation errors and other exceptions
+            from django.core.exceptions import ValidationError
+            if isinstance(e, ValidationError):
+                error_messages = []
+                if hasattr(e, 'error_dict'):
+                    for field, errors in e.error_dict.items():
+                        for error in errors:
+                            error_messages.append(f"{field}: {error.message}")
+                elif hasattr(e, 'error_list'):
+                    error_messages = [str(error) for error in e.error_list]
+                else:
+                    error_messages = [str(e)]
+                return JsonResponse({
+                    'error': 'Validation error',
+                    'details': '; '.join(error_messages)
+                }, status=400)
+            else:
+                # Log unexpected errors
+                import logging
+                import traceback
+                logger = logging.getLogger(__name__)
+                logger.error(f'Error creating unit: {str(e)}')
+                logger.error(traceback.format_exc())
+                return JsonResponse({
+                    'error': f'Failed to create unit: {str(e)}'
+                }, status=500)
+        
         return JsonResponse({
             'id': unit.id,
             'code': unit.code,
@@ -1180,6 +1225,25 @@ def api_unit_detail(request, college_slug, pk):
             else:
                 unit.course = None
         
+        # Handle assigned_lecturer_id updates
+        if 'assigned_lecturer_id' in data or 'lecturer' in data:
+            lecturer_id = data.get('assigned_lecturer_id') or data.get('lecturer')
+            if lecturer_id:
+                try:
+                    # Validate that lecturer exists and belongs to the same college
+                    lecturer = CustomUser.objects.get(pk=lecturer_id, college=college, role='lecturer')
+                    unit.assigned_lecturer = lecturer
+                except CustomUser.DoesNotExist:
+                    return JsonResponse({
+                        'error': f'Lecturer with ID {lecturer_id} not found or does not belong to this college'
+                    }, status=404)
+                except CustomUser.MultipleObjectsReturned:
+                    return JsonResponse({
+                        'error': f'Multiple lecturers found with ID {lecturer_id}'
+                    }, status=400)
+            else:
+                unit.assigned_lecturer = None
+        
         # Validate year and semester against course if course is set
         if unit.course:
             if unit.year > unit.course.duration_years:
@@ -1200,6 +1264,8 @@ def api_unit_detail(request, college_slug, pk):
             'semester': unit.semester,
             'course_id': unit.course.id if unit.course else None,
             'course_name': unit.course.name if unit.course else None,
+            'lecturer_id': unit.assigned_lecturer.id if unit.assigned_lecturer else None,
+            'lecturer_name': f"{unit.assigned_lecturer.first_name} {unit.assigned_lecturer.last_name}".strip() if unit.assigned_lecturer else None,
             'status': data.get('status', 'active')
         })
     
@@ -1616,7 +1682,7 @@ def api_students_list(request, college_slug):
             'phone': student.phone or '',
             'gender': student.gender,
             'year': student.year_of_study,
-            'date_of_birth': student.date_of_birth.strftime('%Y-%m-%d'),
+            'date_of_birth': student.date_of_birth.strftime('%Y-%m-%d') if student.date_of_birth else None,
             'current_semester': student.current_semester,
             'course_id': student.course.id if student.course else None,
             'status': student.status,
@@ -1727,8 +1793,8 @@ def api_students_list(request, college_slug):
                     student.user = user
                     student.save()
                 
-                # Update password directly (plain text storage as per requirement)
-                user.password = password
+                # Update password using Django's set_password method
+                user.set_password(password)
                 user.save()
         
         # Update ream paper and sponsorship fields
@@ -1766,7 +1832,7 @@ def api_students_list(request, college_slug):
             'phone': student.phone or '',
             'gender': student.gender,
             'year': student.year_of_study,
-            'date_of_birth': student.date_of_birth.strftime('%Y-%m-%d'),
+            'date_of_birth': student.date_of_birth.strftime('%Y-%m-%d') if student.date_of_birth else None,
             'current_semester': student.current_semester,
             'course_id': student.course.id if student.course else None,
             'status': student.status,
@@ -1875,8 +1941,8 @@ def api_student_detail(request, college_slug, pk):
                     student.user = user
                     student.save()
                 
-                # Update password directly (plain text storage as per requirement)
-                user.password = password
+                # Update password using Django's set_password method
+                user.set_password(password)
                 user.save()
         
         student.save()

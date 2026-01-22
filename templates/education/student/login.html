@@ -3,7 +3,40 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Student Login - {{ college.name }}</title>
+    <link rel="icon" type="image/x-icon" href="/static/icosmartcampus.ico">
+    <title>SmartCampus | Student Login - {{ college.name }}</title>
+    <meta name="description" content="SmartCampus Student Portal for {{ college.name }}. Sign in to access your timetable, semester sign-in, and student services.">
+    <meta name="keywords" content="SmartCampus, student portal, student login, {{ college.name }}, timetable, semester sign-in">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+
+    <meta property="og:site_name" content="SmartCampus">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="SmartCampus | Student Login - {{ college.name }}">
+    <meta property="og:description" content="SmartCampus Student Portal for {{ college.name }}. Sign in to access your timetable, semester sign-in, and student services.">
+    <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="SmartCampus | Student Login - {{ college.name }}">
+    <meta name="twitter:description" content="SmartCampus Student Portal for {{ college.name }}. Sign in to access your timetable, semester sign-in, and student services.">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": "SmartCampus",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/",
+      "logo": "{{ request.scheme }}://{{ request.get_host }}/static/icosmartcampus.ico"
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "SmartCampus",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/"
+    }
+    </script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         * {

@@ -3,9 +3,40 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Cambridge Universal - Cambridge College Management Platform. Register your Cambridge College institution today and streamline your educational operations with comprehensive student, course, and financial management.">
-    <meta name="keywords" content="cambridge college, cambridge universal, college management, education platform, student management, school registration, cambridge college management system">
-    <title>Cambridge Universal - Cambridge College Management Platform | Register Your College</title>
+    <link rel="icon" type="image/x-icon" href="/static/icosmartcampus.ico">
+    <meta name="description" content="SmartCampus is a college and campus management platform. Register your institution and manage students, courses, timetables, fees, payments, and administration in one system.">
+    <meta name="keywords" content="SmartCampus, college management system, campus management, student management, timetable, fee management, payments, education platform, school registration">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+    <title>SmartCampus | College & Campus Management Platform</title>
+
+    <meta property="og:site_name" content="SmartCampus">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="SmartCampus | College & Campus Management Platform">
+    <meta property="og:description" content="SmartCampus helps colleges manage students, courses, timetables, fees, payments, and administration in one platform.">
+    <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="SmartCampus | College & Campus Management Platform">
+    <meta name="twitter:description" content="SmartCampus helps colleges manage students, courses, timetables, fees, payments, and administration in one platform.">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": "SmartCampus",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/",
+      "logo": "{{ request.scheme }}://{{ request.get_host }}/static/icosmartcampus.ico"
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "SmartCampus",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/"
+    }
+    </script>
     {% load static %}
     <link rel="stylesheet" href="{% static 'css/landing-new.css' %}">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
@@ -306,8 +337,8 @@
                         <i class="fas fa-graduation-cap"></i>
                     </div>
                     <div class="logo-text">
-                        <h1>Cambridge Universal</h1>
-                        <p>Cambridge College Management Platform</p>
+                        <h1>SmartCampus</h1>
+                        <p>College & Campus Management Platform</p>
                     </div>
                 </div>
                 <div class="nav-links" id="nav-links">
@@ -510,7 +541,7 @@
     <footer class="footer" style="background: var(--light-gray); padding: 2rem 0; border-top: 1px solid var(--border-color); margin-top: 3rem;">
         <div class="container">
             <div style="text-align: center; color: var(--text-gray);">
-                <p>&copy; 2024 Cambridge Universal. All rights reserved.</p>
+                <p>&copy; 2026 SmartCampus. All rights reserved.</p>
             </div>
         </div>
     </footer>

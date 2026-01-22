@@ -3,7 +3,40 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>College Management System</title>
+    <link rel="icon" type="image/x-icon" href="/static/icosmartcampus.ico">
+    <title>SmartCampus | Register Your College</title>
+    <meta name="description" content="Register your college on SmartCampus to manage students, courses, timetables, fees, payments, and administration in one platform.">
+    <meta name="keywords" content="SmartCampus, register college, college management system, campus management, student management, timetable, fee management, payments">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+
+    <meta property="og:site_name" content="SmartCampus">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="SmartCampus | Register Your College">
+    <meta property="og:description" content="Register your college on SmartCampus to manage students, courses, timetables, fees, payments, and administration in one platform.">
+    <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="SmartCampus | Register Your College">
+    <meta name="twitter:description" content="Register your college on SmartCampus to manage students, courses, timetables, fees, payments, and administration in one platform.">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": "SmartCampus",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/",
+      "logo": "{{ request.scheme }}://{{ request.get_host }}/static/icosmartcampus.ico"
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "SmartCampus",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/"
+    }
+    </script>
     {% load static %}
     <style>
         * {
@@ -170,7 +203,7 @@
 </head>
 <body>
     <div class="container">
-        <h1 class="page-title">COLLEGE MANAGEMENT SYSTEM</h1>
+        <h1 class="page-title">SmartCampus College Registration</h1>
         
         <form id="registration-form" class="registration-form" method="POST" action="{% url 'register_school' %}">
             {% csrf_token %}

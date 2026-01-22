@@ -34,6 +34,8 @@ urlpatterns = [
     # API endpoints
     path('api/students/<int:student_id>/pending-invoices/', views.api_student_pending_invoices, name='api_student_pending_invoices'),
     path('api/daily-expenditure/records/', views.api_daily_expenditure_records, name='api_daily_expenditure_records'),
+    path('api/my-profile/', views.api_my_profile, name='api_my_profile'),
+    path('api/my-profile/change-password/', views.api_my_profile_change_password, name='api_my_profile_change_password'),
     
     # Reports
     path('reports/balances/', views.balance_report, name='balance_report'),

@@ -4,6 +4,39 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>College Registration - SmartCampus</title>
+    <link rel="icon" type="image/x-icon" href="/static/icosmartcampus.ico">
+    <meta name="description" content="Register your college on SmartCampus to manage students, courses, timetables, fees, payments, and administration in one platform.">
+    <meta name="keywords" content="SmartCampus, college registration, college management system, campus management, education platform">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+
+    <meta property="og:site_name" content="SmartCampus">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="College Registration - SmartCampus">
+    <meta property="og:description" content="Register your college on SmartCampus to manage students, courses, timetables, fees, payments, and administration in one platform.">
+    <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="College Registration - SmartCampus">
+    <meta name="twitter:description" content="Register your college on SmartCampus to manage students, courses, timetables, fees, payments, and administration in one platform.">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": "SmartCampus",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/",
+      "logo": "{{ request.scheme }}://{{ request.get_host }}/static/icosmartcampus.ico"
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "SmartCampus",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/"
+    }
+    </script>
     {% load static %}
     <link rel="stylesheet" href="{% static 'css/admin/admin.css' %}">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">

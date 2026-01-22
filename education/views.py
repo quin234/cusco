@@ -839,55 +839,99 @@ def director_dashboard(request):
             return redirect('director_dashboard')
         
         elif action == 'create_user':
+            # Check if this is an AJAX request
+            is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+            
             # Create a new user (Director can create Principal, Registrar, or Accountant)
+            errors = {}
             role = request.POST.get('role')
             allowed_roles = ['principal', 'registrar', 'accounts_officer']
             
             if role not in allowed_roles:
-                messages.error(request, 'Invalid role. Director can only create Principal, Registrar, or Accountant.')
-                return redirect('director_dashboard')
+                errors['role'] = 'Invalid role. Director can only create Principal, Registrar, or Accountant.'
             
+            password = request.POST.get('password')
+            password_confirm = request.POST.get('password_confirm')
+            
+            if password != password_confirm:
+                errors['password_confirm'] = 'Passwords do not match.'
+            
+            # Validate password strength
+            if password:
+                if len(password) < 6:
+                    errors['password'] = 'Password must be at least 6 characters long.'
+                elif not any(c.isupper() for c in password):
+                    errors['password'] = 'Password must include at least one uppercase letter.'
+                elif not any(c.islower() for c in password):
+                    errors['password'] = 'Password must include at least one lowercase letter.'
+                elif not any(c in '!@#$%^&*()_+-=[]{}|;:,.<>?' for c in password):
+                    errors['password'] = 'Password must include at least one special character.'
+            
+            # Get college for user (can be main or branch)
+            college_id = request.POST.get('college_id')
+            user_college = main_college
+            if college_id and college_id != str(main_college.id):
+                try:
+                    user_college = College.objects.get(id=college_id, parent_college=main_college)
+                except College.DoesNotExist:
+                    errors['college_id'] = 'Invalid college selected.'
+            
+            # Check if username or email already exists
+            username = request.POST.get('username', '').strip()
+            email = request.POST.get('email', '').strip()
+            
+            if not username:
+                errors['username'] = 'Username is required.'
+            elif CustomUser.objects.filter(username=username).exists():
+                errors['username'] = 'Username already exists.'
+            
+            if not email:
+                errors['email'] = 'Email is required.'
+            elif CustomUser.objects.filter(email=email).exists():
+                errors['email'] = 'Email already exists.'
+            
+            # If there are errors, return them
+            if errors:
+                if is_ajax:
+                    from django.http import JsonResponse
+                    return JsonResponse({'success': False, 'errors': errors}, status=400)
+                else:
+                    # Fallback for non-AJAX requests
+                    for field, error_msg in errors.items():
+                        messages.error(request, f'{field}: {error_msg}')
+                    return redirect('director_dashboard')
+            
+            # Try to create the user
             try:
-                password = request.POST.get('password')
-                password_confirm = request.POST.get('password_confirm')
-                
-                if password != password_confirm:
-                    messages.error(request, 'Passwords do not match.')
-                    return redirect('director_dashboard')
-                
-                # Get college for user (can be main or branch)
-                college_id = request.POST.get('college_id')
-                user_college = main_college
-                if college_id and college_id != str(main_college.id):
-                    try:
-                        user_college = College.objects.get(id=college_id, parent_college=main_college)
-                    except College.DoesNotExist:
-                        messages.error(request, 'Invalid college selected.')
-                        return redirect('director_dashboard')
-                
-                # Check if username or email already exists
-                if CustomUser.objects.filter(username=request.POST.get('username')).exists():
-                    messages.error(request, 'Username already exists.')
-                    return redirect('director_dashboard')
-                
-                if CustomUser.objects.filter(email=request.POST.get('email')).exists():
-                    messages.error(request, 'Email already exists.')
-                    return redirect('director_dashboard')
-                
                 user = CustomUser.objects.create_user(
-                    username=request.POST.get('username'),
-                    email=request.POST.get('email'),
+                    username=username,
+                    email=email,
                     password=password,
-                    first_name=request.POST.get('first_name', ''),
-                    last_name=request.POST.get('last_name', ''),
-                    phone=request.POST.get('phone', ''),
+                    first_name=request.POST.get('first_name', '').strip(),
+                    last_name=request.POST.get('last_name', '').strip(),
+                    phone=request.POST.get('phone', '').strip(),
                     role=role,
                     college=user_college
                 )
-                messages.success(request, f'User "{user.username}" created successfully.')
+                
+                if is_ajax:
+                    from django.http import JsonResponse
+                    return JsonResponse({'success': True, 'message': f'User "{user.username}" created successfully.'})
+                else:
+                    messages.success(request, f'User "{user.username}" created successfully.')
+                    return redirect('director_dashboard')
             except Exception as e:
-                messages.error(request, f'Error creating user: {str(e)}')
-            return redirect('director_dashboard')
+                error_msg = str(e)
+                if is_ajax:
+                    from django.http import JsonResponse
+                    return JsonResponse({
+                        'success': False, 
+                        'error': f'Error creating user: {error_msg}',
+                        'errors': {'__all__': error_msg}
+                    }, status=500)
+                else:
+                    messages.error(request, f'Error creating user: {error_msg}')
+                    return redirect('director_dashboard')
     
     # Get current academic year for accounts analytics
     current_academic_year = selected_campus.current_academic_year or f"{timezone.now().year}/{timezone.now().year + 1}"

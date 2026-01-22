@@ -65,6 +65,15 @@
     #create-user-modal .modal-content,
     #edit-user-modal .modal-content {
         width: min(720px, 94vw);
+        margin: 0 auto;
+    }
+
+    /* Ensure modals are centered when visible */
+    #create-user-modal,
+    #edit-user-modal,
+    #create-branch-modal {
+        align-items: center;
+        justify-content: center;
     }
 
     #create-user-modal .modal-body.compact-form-grid,
@@ -87,6 +96,28 @@
     #create-user-modal .modal-body.compact-form-grid .form-input,
     #edit-user-modal .modal-body.compact-form-grid .form-input {
         max-width: 100%;
+    }
+
+    /* Error styling for form inputs */
+    #create-user-modal .form-input.error {
+        border-color: #c33;
+        background-color: #fff5f5;
+    }
+
+    #create-user-modal .error-message {
+        color: #c33;
+        font-size: 12px;
+        margin-top: 4px;
+        display: block;
+    }
+
+    #create-user-modal .form-group.full-span .error-message {
+        background: #fee;
+        border: 1px solid #fcc;
+        color: #c33;
+        padding: 12px;
+        border-radius: 6px;
+        margin-bottom: 16px;
     }
 
     @media (max-width: 820px) {
@@ -880,57 +911,74 @@
             {% csrf_token %}
             <input type="hidden" name="action" value="create_user">
             <div class="modal-body compact-form-grid">
+                <!-- General error message area -->
+                <div id="create-user-general-errors" class="form-group full-span" style="display: none;">
+                    <div class="error-message" style="background: #fee; border: 1px solid #fcc; color: #c33; padding: 12px; border-radius: 6px; margin-bottom: 16px;"></div>
+                </div>
+                
                 <div class="form-group">
                     <label>Username *</label>
-                    <input type="text" name="username" class="form-input" required>
+                    <input type="text" name="username" id="create-user-username" class="form-input" required>
+                    <div class="error-message" id="error-create-user-username" style="color: #c33; font-size: 12px; margin-top: 4px; display: none;"></div>
                 </div>
                 <div class="form-group">
                     <label>Email *</label>
-                    <input type="email" name="email" class="form-input" required>
+                    <input type="email" name="email" id="create-user-email" class="form-input" required>
+                    <div class="error-message" id="error-create-user-email" style="color: #c33; font-size: 12px; margin-top: 4px; display: none;"></div>
                 </div>
                 <div class="form-group">
                     <label>First Name</label>
-                    <input type="text" name="first_name" class="form-input">
+                    <input type="text" name="first_name" id="create-user-first-name" class="form-input">
+                    <div class="error-message" id="error-create-user-first-name" style="color: #c33; font-size: 12px; margin-top: 4px; display: none;"></div>
                 </div>
                 <div class="form-group">
                     <label>Last Name</label>
-                    <input type="text" name="last_name" class="form-input">
+                    <input type="text" name="last_name" id="create-user-last-name" class="form-input">
+                    <div class="error-message" id="error-create-user-last-name" style="color: #c33; font-size: 12px; margin-top: 4px; display: none;"></div>
                 </div>
                 <div class="form-group">
                     <label>Phone</label>
-                    <input type="text" name="phone" class="form-input">
+                    <input type="text" name="phone" id="create-user-phone" class="form-input">
+                    <div class="error-message" id="error-create-user-phone" style="color: #c33; font-size: 12px; margin-top: 4px; display: none;"></div>
                 </div>
                 <div class="form-group">
                     <label>Role *</label>
-                    <select name="role" class="form-input" required>
+                    <select name="role" id="create-user-role" class="form-input" required>
                         <option value="">-- Select Role --</option>
                         <option value="principal">Principal</option>
                         <option value="registrar">Registrar</option>
                         <option value="accounts_officer">Accountant</option>
                     </select>
                     <small class="form-text">Director can create: Principal, Registrar, or Accountant</small>
+                    <div class="error-message" id="error-create-user-role" style="color: #c33; font-size: 12px; margin-top: 4px; display: none;"></div>
                 </div>
                 <div class="form-group">
                     <label>College</label>
-                    <select name="college_id" class="form-input">
+                    <select name="college_id" id="create-user-college-id" class="form-input">
                         <option value="{{ college.id }}">{{ college.name }}</option>
                         {% for branch in branch_colleges %}
                         <option value="{{ branch.id }}">{{ branch.name }}</option>
                         {% endfor %}
                     </select>
+                    <div class="error-message" id="error-create-user-college-id" style="color: #c33; font-size: 12px; margin-top: 4px; display: none;"></div>
                 </div>
                 <div class="form-group">
                     <label>Password *</label>
-                    <input type="password" name="password" class="form-input" required>
+                    <input type="password" name="password" id="create-user-password" class="form-input" required>
+                    <div class="error-message" id="error-create-user-password" style="color: #c33; font-size: 12px; margin-top: 4px; display: none;"></div>
                 </div>
                 <div class="form-group">
                     <label>Confirm Password *</label>
-                    <input type="password" name="password_confirm" class="form-input" required>
+                    <input type="password" name="password_confirm" id="create-user-password-confirm" class="form-input" required>
+                    <div class="error-message" id="error-create-user-password-confirm" style="color: #c33; font-size: 12px; margin-top: 4px; display: none;"></div>
                 </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" onclick="event.preventDefault(); event.stopPropagation(); closeModal('create-user-modal');">Cancel</button>
-                <button type="submit" class="btn btn-primary">Create User</button>
+                <button type="submit" class="btn btn-primary" id="create-user-submit-btn">
+                    <span class="btn-text">Create User</span>
+                    <span class="btn-loader" style="display: none;"><i class="fas fa-spinner fa-spin"></i> Creating...</span>
+                </button>
             </div>
         </form>
     </div>
@@ -1424,11 +1472,13 @@ function deleteUser(userId) {
 }
 
 function openCreateBranchModal() {
-    document.getElementById('create-branch-modal').style.display = 'block';
+    document.getElementById('create-branch-modal').style.display = 'flex';
 }
 
 function openCreateUserModal() {
-    document.getElementById('create-user-modal').style.display = 'block';
+    document.getElementById('create-user-modal').style.display = 'flex';
+    // Clear any previous errors when opening modal
+    clearCreateUserErrors();
 }
 
 function openEditUserModal(userId) {
@@ -1438,7 +1488,7 @@ function openEditUserModal(userId) {
     const form = document.getElementById('edit-user-form');
     
     // Show modal and loading state
-    modal.style.display = 'block';
+    modal.style.display = 'flex';
     loadingDiv.style.display = 'block';
     contentDiv.style.display = 'none';
     
@@ -1511,6 +1561,10 @@ function closeModal(modalId) {
         const form = modal.querySelector('form');
         if (form) {
             form.reset();
+            // Clear errors for create user form
+            if (modalId === 'create-user-modal') {
+                clearCreateUserErrors();
+            }
         }
     }
 }
@@ -1522,12 +1576,184 @@ window.onclick = function(event) {
     }
 }
 
+// Clear all error messages in create user form
+function clearCreateUserErrors() {
+    // Clear general errors
+    const generalErrorDiv = document.getElementById('create-user-general-errors');
+    if (generalErrorDiv) {
+        generalErrorDiv.style.display = 'none';
+        const errorMsg = generalErrorDiv.querySelector('.error-message');
+        if (errorMsg) errorMsg.textContent = '';
+    }
+    
+    // Clear field-specific errors
+    document.querySelectorAll('#create-user-form .error-message').forEach(el => {
+        el.textContent = '';
+        el.style.display = 'none';
+    });
+    
+    // Remove error class from inputs
+    document.querySelectorAll('#create-user-form .form-input').forEach(el => {
+        el.classList.remove('error');
+    });
+}
+
+// Display field-specific error
+function showCreateUserFieldError(fieldName, message) {
+    const field = document.getElementById(`create-user-${fieldName}`);
+    const errorDiv = document.getElementById(`error-create-user-${fieldName}`);
+    
+    if (field) {
+        field.classList.add('error');
+    }
+    
+    if (errorDiv) {
+        errorDiv.textContent = message;
+        errorDiv.style.display = 'block';
+    }
+}
+
+// Display general error message
+function showCreateUserGeneralError(message) {
+    const generalErrorDiv = document.getElementById('create-user-general-errors');
+    if (generalErrorDiv) {
+        generalErrorDiv.style.display = 'block';
+        const errorMsg = generalErrorDiv.querySelector('.error-message');
+        if (errorMsg) {
+            errorMsg.textContent = message;
+        }
+    }
+}
+
+// Handle create user form submission
+function handleCreateUserSubmit(e) {
+    e.preventDefault();
+    
+    const form = e.target;
+    const submitBtn = document.getElementById('create-user-submit-btn');
+    const btnText = submitBtn.querySelector('.btn-text');
+    const btnLoader = submitBtn.querySelector('.btn-loader');
+    
+    // Clear previous errors
+    clearCreateUserErrors();
+    
+    // Disable submit button and show loading
+    submitBtn.disabled = true;
+    btnText.style.display = 'none';
+    btnLoader.style.display = 'inline-block';
+    
+    // Get CSRF token
+    const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+    
+    // Prepare form data
+    const formData = new FormData(form);
+    
+    // Send AJAX request
+    fetch(form.action, {
+        method: 'POST',
+        body: formData,
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRFToken': csrfToken
+        },
+        credentials: 'same-origin'
+    })
+    .then(async response => {
+        // Check if response is JSON
+        const contentType = response.headers.get('content-type');
+        if (contentType && contentType.includes('application/json')) {
+            const data = await response.json();
+            // If status is not ok, include status in data for error handling
+            if (!response.ok) {
+                data._status = response.status;
+            }
+            return data;
+        } else {
+            // If not JSON, try to get text response
+            const text = await response.text();
+            throw new Error(`Server error (${response.status}): ${text.substring(0, 100)}`);
+        }
+    })
+    .then(data => {
+        if (data.success) {
+            // Success - redirect to refresh the page
+            window.location.reload();
+        } else {
+            // Handle errors
+            let hasFieldErrors = false;
+            if (data.errors) {
+                // Field-specific errors
+                Object.keys(data.errors).forEach(fieldName => {
+                    // Skip non-field errors (they go to general error area)
+                    if (fieldName === '__all__' || fieldName === 'non_field_errors') {
+                        const errorMessages = Array.isArray(data.errors[fieldName]) 
+                            ? data.errors[fieldName].join(', ') 
+                            : data.errors[fieldName];
+                        showCreateUserGeneralError(errorMessages);
+                        return;
+                    }
+                    
+                    hasFieldErrors = true;
+                    const errorMessages = Array.isArray(data.errors[fieldName]) 
+                        ? data.errors[fieldName].join(', ') 
+                        : data.errors[fieldName];
+                    
+                    // Map backend field names to frontend IDs
+                    const fieldMap = {
+                        'username': 'username',
+                        'email': 'email',
+                        'first_name': 'first-name',
+                        'last_name': 'last-name',
+                        'phone': 'phone',
+                        'role': 'role',
+                        'college_id': 'college-id',
+                        'password': 'password',
+                        'password_confirm': 'password-confirm'
+                    };
+                    
+                    const mappedField = fieldMap[fieldName] || fieldName;
+                    showCreateUserFieldError(mappedField, errorMessages);
+                });
+            }
+            
+            // General/non-field errors
+            if (data.error || data.message) {
+                const generalError = data.error || data.message;
+                showCreateUserGeneralError(generalError);
+            } else if (!hasFieldErrors && (!data.errors || Object.keys(data.errors).length === 0)) {
+                // If no specific errors provided, show generic message
+                showCreateUserGeneralError('Failed to create user. Please check the form and try again.');
+            }
+            
+            // Re-enable submit button
+            submitBtn.disabled = false;
+            btnText.style.display = 'inline';
+            btnLoader.style.display = 'none';
+        }
+    })
+    .catch(error => {
+        console.error('Error creating user:', error);
+        showCreateUserGeneralError(error.message || 'An error occurred while creating the user. Please try again.');
+        
+        // Re-enable submit button
+        submitBtn.disabled = false;
+        btnText.style.display = 'inline';
+        btnLoader.style.display = 'none';
+    });
+}
+
 // Handle edit user form submission
 document.addEventListener('DOMContentLoaded', function() {
     const staffFilter = document.getElementById('staff-campus-filter');
     if (staffFilter) {
         staffFilter.addEventListener('change', updateStaffFilter);
         updateStaffFilter();
+    }
+
+    // Handle create user form submission
+    const createUserForm = document.getElementById('create-user-form');
+    if (createUserForm) {
+        createUserForm.addEventListener('submit', handleCreateUserSubmit);
     }
 
     const editUserForm = document.getElementById('edit-user-form');

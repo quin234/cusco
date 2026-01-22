@@ -578,14 +578,14 @@ function switchNestedTab(tabName) {
 }
 
 // Toggle sponsorship fields visibility
-document.getElementById('id_sponsorship_enabled').addEventListener('change', function() {
-    const fields = document.getElementById('sponsorship-fields');
-    if (this.checked) {
-        fields.style.display = 'block';
-    } else {
-        fields.style.display = 'none';
-    }
-});
+const sponsorshipEnabledField = document.getElementById('id_sponsorship_enabled');
+if (sponsorshipEnabledField) {
+    sponsorshipEnabledField.addEventListener('change', function() {
+        const fields = document.getElementById('sponsorship-fields');
+        if (!fields) return;
+        fields.style.display = this.checked ? 'block' : 'none';
+    });
+}
 
 // Update help text when discount type changes
 const discountTypeField = document.getElementById('id_discount_type');
@@ -647,7 +647,7 @@ if (bankTransfersEnabledField) {
 
 .tab-btn.active {
     background: var(--primary-blue);
-    color: white;
+    color: rgb(29, 29, 29);
 }
 
 .tab-content {
@@ -693,7 +693,7 @@ if (bankTransfersEnabledField) {
 
 .nested-tab-btn.active {
     background: var(--primary-blue);
-    color: white;
+    color: rgb(14, 11, 11);
 }
 
 .nested-tab-content {

@@ -4,6 +4,39 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
     <title>{% block title %}Accounts & Finance - SmartCampus{% endblock %}</title>
+    <link rel="icon" type="image/x-icon" href="/static/icosmartcampus.ico">
+    <meta name="description" content="{{ page_meta_description|default:'SmartCampus is a college and campus management platform for students, courses, timetables, fees, payments, and administration.' }}">
+    <meta name="keywords" content="{{ page_meta_keywords|default:'SmartCampus, college management system, campus management, student management, timetable, fee management, payments' }}">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+
+    <meta property="og:site_name" content="SmartCampus">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ page_meta_title|default:'Accounts & Finance - SmartCampus' }}">
+    <meta property="og:description" content="{{ page_meta_description|default:'SmartCampus is a college and campus management platform for students, courses, timetables, fees, payments, and administration.' }}">
+    <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="{{ page_meta_title|default:'Accounts & Finance - SmartCampus' }}">
+    <meta name="twitter:description" content="{{ page_meta_description|default:'SmartCampus is a college and campus management platform for students, courses, timetables, fees, payments, and administration.' }}">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": "SmartCampus",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/",
+      "logo": "{{ request.scheme }}://{{ request.get_host }}/static/icosmartcampus.ico"
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "SmartCampus",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/"
+    }
+    </script>
     {% load static %}
     {% load role_tags %}
     <script>
@@ -156,6 +189,32 @@
             --light-color: #e2e8f0;
             --bg-hover: #f1f5f9;
         }
+
+        .profile-section {
+            margin-bottom: 24px;
+        }
+
+        .profile-section h4 {
+            margin: 0 0 12px;
+            font-size: 16px;
+            color: var(--text-primary);
+        }
+
+        .profile-muted {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .profile-divider {
+            height: 1px;
+            background: var(--border-color);
+            margin: 16px 0;
+        }
+
+        .profile-readonly .form-input {
+            background: var(--bg-card-hover);
+            cursor: default;
+        }
     </style>
     {% block extra_css %}{% endblock %}
 </head>
@@ -263,6 +322,102 @@
         {% block content %}{% endblock %}
     </main>
 
+    <div id="my-profile-modal" class="modal" aria-hidden="true">
+        <div class="modal-content modal-large" role="dialog" aria-modal="true" aria-labelledby="my-profile-title">
+            <div class="modal-header">
+                <h3 class="modal-title" id="my-profile-title">
+                    <i class="fas fa-user-circle"></i>
+                    MyProfile
+                </h3>
+                <button type="button" class="modal-close" id="my-profile-close" aria-label="Close">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="profile-section profile-readonly">
+                    <h4>Account details</h4>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Name</label>
+                            <input type="text" class="form-input" id="profile-account-name" readonly>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Role</label>
+                            <input type="text" class="form-input" id="profile-account-role" readonly>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">Email</label>
+                            <input type="email" class="form-input" id="profile-account-email" readonly>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Phone</label>
+                            <input type="text" class="form-input" id="profile-account-phone" readonly>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="profile-divider"></div>
+
+                <div class="profile-section">
+                    <h4>Personal information</h4>
+                    <form id="my-profile-form">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label class="form-label">First name</label>
+                                <input type="text" class="form-input" id="profile-first-name" autocomplete="given-name">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Last name</label>
+                                <input type="text" class="form-input" id="profile-last-name" autocomplete="family-name">
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label class="form-label">Email</label>
+                                <input type="email" class="form-input" id="profile-email" autocomplete="email">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Phone</label>
+                                <input type="tel" class="form-input" id="profile-phone" autocomplete="tel">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-save"></i> Save changes
+                        </button>
+                    </form>
+                </div>
+
+                <div class="profile-divider"></div>
+
+                <div class="profile-section">
+                    <h4>Change password</h4>
+                    <form id="my-password-form">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label class="form-label">Current password</label>
+                                <input type="password" class="form-input" id="current-password" autocomplete="current-password" required>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">New password</label>
+                                <input type="password" class="form-input" id="new-password" autocomplete="new-password" required>
+                                <small class="profile-muted">Use 8+ characters, upper/lowercase, number, and symbol.</small>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Confirm new password</label>
+                            <input type="password" class="form-input" id="confirm-password" autocomplete="new-password" required>
+                        </div>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-key"></i> Update password
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {% block overlays %}{% endblock %}
 
     <!-- Sidebar Overlay (Mobile) -->
@@ -354,6 +509,14 @@
                         <span>Settings</span>
                     </a>
                 </li>
+                {% if request.user.is_director %}
+                <li class="nav-item">
+                    <a href="#" class="nav-link" id="my-profile-link">
+                        <i class="fas fa-user-circle"></i>
+                        <span>MyProfile</span>
+                    </a>
+                </li>
+                {% endif %}
             </ul>
         </nav>
     </aside>
@@ -521,6 +684,174 @@
                 });
             }
         })();
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const profileLink = document.getElementById('my-profile-link');
+            const modalId = 'my-profile-modal';
+            const modal = document.getElementById(modalId);
+            const closeBtn = document.getElementById('my-profile-close');
+            const profileForm = document.getElementById('my-profile-form');
+            const passwordForm = document.getElementById('my-password-form');
+            const profileApiUrl = "{% url 'accounts:api_my_profile' %}";
+            const passwordApiUrl = "{% url 'accounts:api_my_profile_change_password' %}";
+
+            const getCsrfToken = () => window.csrftoken || (typeof getCookie === 'function' ? getCookie('csrftoken') : '');
+
+            const setAccountFields = (user) => {
+                if (!user) return;
+                const fullName = user.full_name || user.username || '';
+                document.getElementById('profile-account-name').value = fullName;
+                document.getElementById('profile-account-email').value = user.email || '';
+                document.getElementById('profile-account-phone').value = user.phone || '';
+                document.getElementById('profile-account-role').value = user.role_display || user.role || '';
+
+                document.getElementById('profile-first-name').value = user.first_name || '';
+                document.getElementById('profile-last-name').value = user.last_name || '';
+                document.getElementById('profile-email').value = user.email || '';
+                document.getElementById('profile-phone').value = user.phone || '';
+            };
+
+            const loadProfile = async () => {
+                try {
+                    const response = await fetch(profileApiUrl, {
+                        method: 'GET',
+                        headers: { 'Accept': 'application/json' },
+                        credentials: 'same-origin'
+                    });
+                    const data = await response.json();
+                    if (!response.ok || !data.success) {
+                        throw new Error(data.error || 'Failed to load profile.');
+                    }
+                    setAccountFields(data.user);
+                } catch (error) {
+                    showToast('error', error.message || 'Failed to load profile.');
+                }
+            };
+
+            const validatePasswordStrength = (password) => {
+                const errors = [];
+                if (password.length < 8) errors.push('Use at least 8 characters.');
+                if (!/[A-Z]/.test(password)) errors.push('Include an uppercase letter.');
+                if (!/[a-z]/.test(password)) errors.push('Include a lowercase letter.');
+                if (!/[0-9]/.test(password)) errors.push('Include a number.');
+                if (!/[^A-Za-z0-9]/.test(password)) errors.push('Include a symbol.');
+                return errors;
+            };
+
+            const closeProfileModal = () => {
+                closeModal(modalId);
+                if (passwordForm) {
+                    passwordForm.reset();
+                }
+            };
+
+            if (profileLink && modal) {
+                profileLink.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    openModal(modalId);
+                    loadProfile();
+                });
+            }
+
+            if (closeBtn) {
+                closeBtn.addEventListener('click', function() {
+                    closeProfileModal();
+                });
+            }
+
+            if (modal) {
+                modal.addEventListener('click', function(e) {
+                    if (e.target === modal) {
+                        closeProfileModal();
+                    }
+                });
+            }
+
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && modal && modal.classList.contains('active')) {
+                    closeProfileModal();
+                }
+            });
+
+            if (profileForm) {
+                profileForm.addEventListener('submit', async function(e) {
+                    e.preventDefault();
+                    const payload = {
+                        first_name: document.getElementById('profile-first-name').value.trim(),
+                        last_name: document.getElementById('profile-last-name').value.trim(),
+                        email: document.getElementById('profile-email').value.trim(),
+                        phone: document.getElementById('profile-phone').value.trim()
+                    };
+
+                    try {
+                        const response = await fetch(profileApiUrl, {
+                            method: 'PUT',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRFToken': getCsrfToken()
+                            },
+                            body: JSON.stringify(payload),
+                            credentials: 'same-origin'
+                        });
+                        const data = await response.json();
+                        if (!response.ok || !data.success) {
+                            throw new Error(data.error || 'Failed to update profile.');
+                        }
+                        setAccountFields(data.user);
+                        showToast('success', data.message || 'Profile updated successfully.');
+                    } catch (error) {
+                        showToast('error', error.message || 'Failed to update profile.');
+                    }
+                });
+            }
+
+            if (passwordForm) {
+                passwordForm.addEventListener('submit', async function(e) {
+                    e.preventDefault();
+                    const currentPassword = document.getElementById('current-password').value;
+                    const newPassword = document.getElementById('new-password').value;
+                    const confirmPassword = document.getElementById('confirm-password').value;
+
+                    if (newPassword !== confirmPassword) {
+                        showToast('error', 'New password confirmation does not match.');
+                        return;
+                    }
+
+                    const strengthErrors = validatePasswordStrength(newPassword);
+                    if (strengthErrors.length) {
+                        showToast('error', strengthErrors.join(' '));
+                        return;
+                    }
+
+                    try {
+                        const response = await fetch(passwordApiUrl, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRFToken': getCsrfToken()
+                            },
+                            body: JSON.stringify({
+                                current_password: currentPassword,
+                                new_password: newPassword,
+                                confirm_password: confirmPassword
+                            }),
+                            credentials: 'same-origin'
+                        });
+                        const data = await response.json();
+                        if (!response.ok || !data.success) {
+                            throw new Error(data.error || 'Failed to update password.');
+                        }
+                        passwordForm.reset();
+                        showToast('success', data.message || 'Password updated successfully.');
+                        if (data.warning) {
+                            showToast('warning', data.warning);
+                        }
+                    } catch (error) {
+                        showToast('error', error.message || 'Failed to update password.');
+                    }
+                });
+            }
+        });
     </script>
     {% block extra_js %}{% endblock %}
 </body>

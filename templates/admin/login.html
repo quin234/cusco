@@ -3,7 +3,40 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Login - College Management System</title>
+    <link rel="icon" type="image/x-icon" href="/static/icosmartcampus.ico">
+    <title>SmartCampus | College Management Platform - Admin Login</title>
+    <meta name="description" content="SmartCampus is a college and campus management platform for student records, courses, timetables, fees, payments, and administration. Sign in to manage your institution.">
+    <meta name="keywords" content="SmartCampus, college management system, campus management, student management, timetable, fee management, payments, education platform">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+
+    <meta property="og:site_name" content="SmartCampus">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="SmartCampus | College Management Platform - Admin Login">
+    <meta property="og:description" content="SmartCampus is a college and campus management platform for student records, courses, timetables, fees, payments, and administration.">
+    <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="SmartCampus | College Management Platform - Admin Login">
+    <meta name="twitter:description" content="SmartCampus is a college and campus management platform for student records, courses, timetables, fees, payments, and administration.">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": "SmartCampus",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/",
+      "logo": "{{ request.scheme }}://{{ request.get_host }}/static/icosmartcampus.ico"
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "SmartCampus",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/"
+    }
+    </script>
     {% load static %}
     <style>
         * {
@@ -335,7 +368,10 @@
 </head>
 <body>
     <div class="container">
-        <h1 class="page-title">SMARTCAMPUS COLLEGE MANAGEMENT</h1>
+        <h1 class="page-title">SmartCampus</h1>
+        <p style="text-align:center; color: rgba(255,255,255,0.9); margin:-28px 0 34px; font-size: 14px;">
+            College & campus management platform for students, courses, timetables, fees, payments, and administration.
+        </p>
         
             <form id="login-form" class="login-form" method="post" action="{% url 'admin_login' %}">
                 {% csrf_token %}
@@ -377,7 +413,7 @@
         </div>
 
         <div class="footer">
-            <p>&copy; 2025 College Management System. All rights reserved.</p>
+            <p>&copy; 2026 SmartCampus. All rights reserved.</p>
         </div>
     </div>
 

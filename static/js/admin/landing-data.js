@@ -2207,9 +2207,12 @@
             
             if (data && data.results) {
                 assignedUnitsData = data.results;
+                // Ensure lecturers list is loaded before rendering
+                await ensureLecturersLoaded();
                 renderLecturerUnits(assignedUnitsData);
             } else {
                 assignedUnitsData = [];
+                await ensureLecturersLoaded();
                 renderLecturerUnits([]);
             }
         } catch (error) {
@@ -2219,7 +2222,23 @@
     }
 
     /**
-     * Render assigned units as cards
+     * Ensure lecturers list is loaded for dropdown
+     */
+    async function ensureLecturersLoaded() {
+        if (allLecturersList.length === 0) {
+            try {
+                const lecturersData = await apiCall('lecturers/?page_size=1000');
+                if (lecturersData && lecturersData.results) {
+                    allLecturersList = lecturersData.results;
+                }
+            } catch (error) {
+                console.error('Error loading lecturers:', error);
+            }
+        }
+    }
+
+    /**
+     * Render assigned units as cards with lecturer dropdown
      */
     function renderLecturerUnits(units) {
         const content = document.getElementById('lecturer-units-content');
@@ -2238,7 +2257,7 @@
         content.innerHTML = `
             <div class="units-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px;">
                 ${units.map(unit => `
-                    <div class="unit-card" style="border: 1px solid var(--border-color, #e0e0e0); border-radius: 8px; padding: 20px; background: var(--bg-card, #ffffff); cursor: pointer; transition: all 0.2s;">
+                    <div class="unit-card" style="border: 1px solid var(--border-color, #e0e0e0); border-radius: 8px; padding: 20px; background: var(--bg-card, #ffffff); transition: all 0.2s;">
                         <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
                             <div style="flex: 1;">
                                 <div style="font-weight: 600; color: var(--text-color, #1f2937); font-size: 16px; margin-bottom: 4px;">
@@ -2255,10 +2274,105 @@
                                 ` : ''}
                             </div>
                         </div>
+                        <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-color, #e0e0e0);">
+                            <label style="display: block; font-size: 12px; font-weight: 500; color: var(--text-secondary, #6b7280); margin-bottom: 6px;">
+                                <i class="fas fa-chalkboard-teacher" style="margin-right: 4px;"></i>Assign Lecturer:
+                            </label>
+                            <select 
+                                class="lecturer-assignment-dropdown" 
+                                data-unit-id="${unit.id}"
+                                style="width: 100%; padding: 8px 12px; border: 1px solid var(--border-color, #d1d5db); border-radius: 6px; background: var(--bg-card, #ffffff); color: var(--text-color, #1f2937); font-size: 14px; cursor: pointer; transition: all 0.2s;"
+                                onchange="updateUnitLecturer(${unit.id}, this.value, this)"
+                            >
+                                <option value="">-- No Lecturer --</option>
+                                ${allLecturersList.map(lecturer => `
+                                    <option value="${lecturer.id}" ${(unit.lecturer_id && unit.lecturer_id === lecturer.id) ? 'selected' : ''}>
+                                        ${lecturer.full_name || `${lecturer.first_name || ''} ${lecturer.last_name || ''}`.trim() || lecturer.username}
+                                    </option>
+                                `).join('')}
+                            </select>
+                            <div class="lecturer-update-feedback" data-unit-id="${unit.id}" style="margin-top: 6px; font-size: 12px; min-height: 16px;"></div>
+                        </div>
                     </div>
                 `).join('')}
             </div>
         `;
+    }
+
+    /**
+     * Update unit lecturer assignment
+     */
+    async function updateUnitLecturer(unitId, lecturerId, selectElement) {
+        const feedbackElement = document.querySelector(`.lecturer-update-feedback[data-unit-id="${unitId}"]`);
+        const unitCard = selectElement.closest('.unit-card');
+        
+        // Show loading state
+        if (feedbackElement) {
+            feedbackElement.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Updating...';
+            feedbackElement.style.color = 'var(--primary-color, #3b82f6)';
+        }
+        selectElement.disabled = true;
+        
+        try {
+            // Prepare update data
+            const updateData = {
+                assigned_lecturer_id: lecturerId ? parseInt(lecturerId) : null
+            };
+            
+            // Call API to update unit - use unit detail endpoint for direct update
+            const response = await apiCall(`units/${unitId}/`, {
+                method: 'PUT',
+                body: JSON.stringify(updateData)
+            });
+            
+            if (response) {
+                // Update the unit data in assignedUnitsData
+                const unitIndex = assignedUnitsData.findIndex(u => u.id === unitId);
+                if (unitIndex !== -1) {
+                    assignedUnitsData[unitIndex].lecturer_id = response.lecturer_id || null;
+                    assignedUnitsData[unitIndex].lecturer_name = response.lecturer_name || null;
+                }
+                
+                // Show success message
+                if (feedbackElement) {
+                    const lecturerName = lecturerId 
+                        ? allLecturersList.find(l => l.id === parseInt(lecturerId))?.full_name || 'Lecturer'
+                        : 'No lecturer';
+                    feedbackElement.innerHTML = `<i class="fas fa-check-circle"></i> Updated to ${lecturerName}`;
+                    feedbackElement.style.color = 'var(--success-color, #10b981)';
+                    
+                    // Clear feedback after 3 seconds
+                    setTimeout(() => {
+                        feedbackElement.innerHTML = '';
+                    }, 3000);
+                }
+                
+                showToast('success', `Unit lecturer updated successfully`);
+            }
+        } catch (error) {
+            console.error('Error updating unit lecturer:', error);
+            
+            // Revert dropdown selection
+            const unit = assignedUnitsData.find(u => u.id === unitId);
+            if (unit && selectElement) {
+                selectElement.value = unit.lecturer_id || '';
+            }
+            
+            // Show error message
+            if (feedbackElement) {
+                feedbackElement.innerHTML = `<i class="fas fa-exclamation-circle"></i> ${error.message || 'Failed to update'}`;
+                feedbackElement.style.color = 'var(--error-color, #ef4444)';
+                
+                // Clear feedback after 5 seconds
+                setTimeout(() => {
+                    feedbackElement.innerHTML = '';
+                }, 5000);
+            }
+            
+            showToast('error', error.message || 'Failed to update unit lecturer');
+        } finally {
+            selectElement.disabled = false;
+        }
     }
 
     /**
@@ -2575,6 +2689,7 @@
 
     // Export functions to window
     window.viewLecturerUnits = viewLecturerUnits;
+    window.updateUnitLecturer = updateUnitLecturer;
     window.openAssignUnitsModal = openAssignUnitsModal;
     window.closeLecturerUnitsModal = closeLecturerUnitsModal;
     window.closeAssignUnitsModal = closeAssignUnitsModal;

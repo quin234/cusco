@@ -4,6 +4,39 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Super Admin - SmartCampus{% endblock %}</title>
+    <link rel="icon" type="image/x-icon" href="/static/icosmartcampus.ico">
+    <meta name="description" content="{{ page_meta_description|default:'SmartCampus is a college and campus management platform for student records, courses, timetables, fees, payments, and administration.' }}">
+    <meta name="keywords" content="{{ page_meta_keywords|default:'SmartCampus, super admin, college management, campus management' }}">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+
+    <meta property="og:site_name" content="SmartCampus">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ page_meta_title|default:'Super Admin - SmartCampus' }}">
+    <meta property="og:description" content="{{ page_meta_description|default:'SmartCampus is a college and campus management platform for student records, courses, timetables, fees, payments, and administration.' }}">
+    <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="{{ page_meta_title|default:'Super Admin - SmartCampus' }}">
+    <meta name="twitter:description" content="{{ page_meta_description|default:'SmartCampus is a college and campus management platform for student records, courses, timetables, fees, payments, and administration.' }}">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": "SmartCampus",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/",
+      "logo": "{{ request.scheme }}://{{ request.get_host }}/static/icosmartcampus.ico"
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "SmartCampus",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/"
+    }
+    </script>
     {% load static %}
     <link rel="stylesheet" href="{% static 'css/admin/superadmin.css' %}">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">

@@ -1,15 +1,20 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth import update_session_auth_hash
+from django.contrib.auth.password_validation import validate_password
 from django.db.models import Sum, Q, Count
 from django.db import models
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.http import JsonResponse
+from django.core.mail import send_mail
+from django.conf import settings
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.core.exceptions import PermissionDenied
 import json
+import re
 from django.utils import timezone
 from decimal import Decimal
 from education.decorators import (
@@ -1358,6 +1363,150 @@ def accounts_settings(request):
         'can_manage_daraja': request.user.can_manage_payment_settings()
     }
     return render(request, 'accounts/settings.html', context)
+
+
+@login_required
+@require_http_methods(["GET", "PUT"])
+def api_my_profile(request):
+    """API endpoint for current user profile (Director dashboard modal)"""
+    user = request.user
+
+    if request.method == "GET":
+        return JsonResponse({
+            'success': True,
+            'user': {
+                'id': user.id,
+                'username': user.username,
+                'email': user.email or '',
+                'phone': user.phone or '',
+                'first_name': user.first_name or '',
+                'last_name': user.last_name or '',
+                'full_name': user.get_full_name() or user.username,
+                'role': user.role,
+                'role_display': user.get_role_display()
+            }
+        })
+
+    try:
+        data = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({'success': False, 'error': 'Invalid JSON payload.'}, status=400)
+
+    if 'email' in data:
+        user.email = data.get('email', '').strip()
+    if 'phone' in data:
+        user.phone = data.get('phone', '').strip()
+    if 'first_name' in data:
+        user.first_name = data.get('first_name', '').strip()
+    if 'last_name' in data:
+        user.last_name = data.get('last_name', '').strip()
+
+    user.save()
+
+    return JsonResponse({
+        'success': True,
+        'message': 'Profile updated successfully.',
+        'user': {
+            'id': user.id,
+            'username': user.username,
+            'email': user.email or '',
+            'phone': user.phone or '',
+            'first_name': user.first_name or '',
+            'last_name': user.last_name or '',
+            'full_name': user.get_full_name() or user.username,
+            'role': user.role,
+            'role_display': user.get_role_display()
+        }
+    })
+
+
+@login_required
+@require_http_methods(["POST"])
+def api_my_profile_change_password(request):
+    """Change password endpoint for Director profile modal."""
+    user = request.user
+
+    try:
+        data = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({'success': False, 'error': 'Invalid JSON payload.'}, status=400)
+
+    current_password = data.get('current_password', '')
+    new_password = data.get('new_password', '')
+    confirm_password = data.get('confirm_password', '')
+
+    if not current_password or not new_password or not confirm_password:
+        return JsonResponse({'success': False, 'error': 'All password fields are required.'}, status=400)
+
+    if not user.check_password(current_password):
+        return JsonResponse({'success': False, 'error': 'Current password is incorrect.'}, status=400)
+
+    if new_password != confirm_password:
+        return JsonResponse({'success': False, 'error': 'New password confirmation does not match.'}, status=400)
+
+    if user.check_password(new_password):
+        return JsonResponse({'success': False, 'error': 'New password must be different from the current password.'}, status=400)
+
+    strength_errors = []
+    if len(new_password) < 8:
+        strength_errors.append('Use at least 8 characters.')
+    if not re.search(r'[A-Z]', new_password):
+        strength_errors.append('Include at least one uppercase letter.')
+    if not re.search(r'[a-z]', new_password):
+        strength_errors.append('Include at least one lowercase letter.')
+    if not re.search(r'\d', new_password):
+        strength_errors.append('Include at least one number.')
+    if not re.search(r'[^A-Za-z0-9]', new_password):
+        strength_errors.append('Include at least one symbol.')
+
+    if strength_errors:
+        return JsonResponse({
+            'success': False,
+            'error': ' '.join(strength_errors)
+        }, status=400)
+
+    try:
+        validate_password(new_password, user=user)
+    except ValidationError as exc:
+        errors = getattr(exc, 'messages', None) or ['Password does not meet the policy requirements.']
+        return JsonResponse({'success': False, 'error': ' '.join(errors)}, status=400)
+
+    if not user.email:
+        return JsonResponse({'success': False, 'error': 'No email address is registered for this account.'}, status=400)
+
+    user.set_password(new_password)
+    user.save()
+    update_session_auth_hash(request, user)
+
+    email_subject = 'Your password was changed successfully'
+    email_body = (
+        f"Hello {user.get_full_name() or user.username},\n\n"
+        "Your password was changed successfully.\n"
+        "If you did not make this change, please contact support immediately.\n\n"
+        "Thank you,\n"
+        "SmartCampus"
+    )
+
+    email_warning = None
+    try:
+        send_mail(
+            email_subject,
+            email_body,
+            getattr(settings, 'DEFAULT_FROM_EMAIL', 'no-reply@smartcampus.co.ke'),
+            [user.email],
+            fail_silently=False
+        )
+    except Exception:
+        email_warning = 'Password updated, but the notification email could not be sent.'
+
+    response = {
+        'success': True,
+        'message': 'Password updated successfully.'
+    }
+    if email_warning:
+        response['warning'] = email_warning
+
+    return JsonResponse(response)
 
 
 # Balance Views

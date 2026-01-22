@@ -1,0 +1,9 @@
+User-agent: *
+Disallow: /django-admin/
+Disallow: /superadmin/
+Disallow: /accounts/
+Disallow: /timetable/
+Disallow: /time/
+Disallow: /api/
+
+Sitemap: {{ request.scheme }}://{{ request.get_host }}/sitemap.xml

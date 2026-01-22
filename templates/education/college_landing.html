@@ -3,6 +3,39 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/x-icon" href="/static/icosmartcampus.ico">
+    <meta name="description" content="SmartCampus portal for {{ college.name }}. Manage students, courses, units, results, announcements, timetables, and college administration.">
+    <meta name="keywords" content="SmartCampus, {{ college.name }}, college portal, student management, course management, timetable, results, announcements">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+
+    <meta property="og:site_name" content="SmartCampus">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ college.name }} - SmartCampus">
+    <meta property="og:description" content="SmartCampus portal for {{ college.name }}. Manage students, courses, units, results, announcements, timetables, and college administration.">
+    <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="{{ college.name }} - SmartCampus">
+    <meta name="twitter:description" content="SmartCampus portal for {{ college.name }}. Manage students, courses, units, results, announcements, timetables, and college administration.">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": "SmartCampus",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/",
+      "logo": "{{ request.scheme }}://{{ request.get_host }}/static/icosmartcampus.ico"
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "SmartCampus",
+      "url": "{{ request.scheme }}://{{ request.get_host }}/"
+    }
+    </script>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
@@ -17870,11 +17903,27 @@
             container.innerHTML = '<div class="loading-state" style="text-align: center; padding: 40px;"><i class="fas fa-spinner fa-spin"></i> Loading units...</div>';
 
             try {
-                const response = await fetch(`/api/${window.COLLEGE_SLUG}/units/?page_size=1000`);
-                const data = await response.json();
-                allUnitsList = data.results || [];
-                filteredUnitsInDialog = [...allUnitsList];
+                // Fetch all units by looping through all pages
+                allUnitsList = [];
+                let page = 1;
+                let hasMore = true;
+                const pageSize = 100; // API max page_size
 
+                while (hasMore) {
+                    const response = await fetch(`/api/${window.COLLEGE_SLUG}/units/?page=${page}&page_size=${pageSize}`);
+                    const data = await response.json();
+                    
+                    if (data.results && data.results.length > 0) {
+                        allUnitsList = allUnitsList.concat(data.results);
+                        // Check if there are more pages
+                        hasMore = data.next !== null && data.next !== undefined;
+                        page++;
+                    } else {
+                        hasMore = false;
+                    }
+                }
+
+                filteredUnitsInDialog = [...allUnitsList];
                 renderUnitsInDialog();
             } catch (error) {
                 console.error('Error loading units:', error);
@@ -17888,18 +17937,11 @@
         }
 
         // Render units in dialog
-        function renderUnitsInDialog() {
+        function renderUnitsInDialog(unitsToRender = null) {
             const container = document.getElementById('add-unit-units-container');
-            const searchTerm = document.getElementById('add-unit-search').value.toLowerCase();
+            const units = unitsToRender !== null ? unitsToRender : filteredUnitsInDialog;
 
-            // Filter units by search term
-            filteredUnitsInDialog = allUnitsList.filter(unit => {
-                const code = (unit.code || '').toLowerCase();
-                const name = (unit.name || '').toLowerCase();
-                return code.includes(searchTerm) || name.includes(searchTerm);
-            });
-
-            if (filteredUnitsInDialog.length === 0) {
+            if (units.length === 0) {
                 container.innerHTML = `
                     <div class="empty-state" style="text-align: center; padding: 40px; color: var(--text-secondary);">
                         <i class="fas fa-search" style="font-size: 32px; margin-bottom: 12px; opacity: 0.3;"></i>
@@ -17911,7 +17953,7 @@
 
             container.innerHTML = `
                 <div style="display: grid; gap: 12px;">
-                    ${filteredUnitsInDialog.map(unit => {
+                    ${units.map(unit => {
                         const isSelected = selectedUnitsInDialog.has(unit.id);
                         return `
                             <label style="display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--border-color); border-radius: 6px; background: ${isSelected ? 'var(--primary-color)' : 'var(--bg-card-hover)'}; cursor: pointer; transition: all 0.2s;">
@@ -17927,9 +17969,63 @@
             `;
         }
 
-        // Filter units in dialog
-        function filterUnitsInDialog() {
-            renderUnitsInDialog();
+        // Filter units in dialog - queries database directly for search
+        async function filterUnitsInDialog() {
+            const container = document.getElementById('add-unit-units-container');
+            const searchTerm = document.getElementById('add-unit-search').value.trim();
+
+            // If search term is empty, show all loaded units
+            if (!searchTerm) {
+                filteredUnitsInDialog = [...allUnitsList];
+                renderUnitsInDialog();
+                return;
+            }
+
+            // Show loading state while searching
+            container.innerHTML = '<div class="loading-state" style="text-align: center; padding: 40px;"><i class="fas fa-spinner fa-spin"></i> Searching units...</div>';
+
+            try {
+                // Query API directly with search term to get all matching units from database
+                // Fetch all pages of search results
+                let searchResults = [];
+                let page = 1;
+                let hasMore = true;
+                const pageSize = 100; // API max page_size
+
+                while (hasMore) {
+                    const response = await fetch(`/api/${window.COLLEGE_SLUG}/units/?search=${encodeURIComponent(searchTerm)}&page=${page}&page_size=${pageSize}`);
+                    const data = await response.json();
+                    
+                    if (data.results && data.results.length > 0) {
+                        searchResults = searchResults.concat(data.results);
+                        // Check if there are more pages
+                        hasMore = data.next !== null && data.next !== undefined;
+                        page++;
+                    } else {
+                        hasMore = false;
+                    }
+                }
+                
+                // Merge search results with allUnitsList to preserve any additional data
+                // and ensure we have the full unit objects
+                filteredUnitsInDialog = searchResults.map(searchUnit => {
+                    // Try to find matching unit in allUnitsList to preserve any additional data
+                    const existingUnit = allUnitsList.find(u => u.id === searchUnit.id);
+                    return existingUnit || searchUnit;
+                });
+
+                renderUnitsInDialog();
+            } catch (error) {
+                console.error('Error searching units:', error);
+                // Fallback to client-side filtering if API search fails
+                filteredUnitsInDialog = allUnitsList.filter(unit => {
+                    const code = (unit.code || '').toLowerCase();
+                    const name = (unit.name || '').toLowerCase();
+                    const searchLower = searchTerm.toLowerCase();
+                    return code.includes(searchLower) || name.includes(searchLower);
+                });
+                renderUnitsInDialog();
+            }
         }
 
         // Toggle unit selection in dialog

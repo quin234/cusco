@@ -362,10 +362,15 @@
         const tbody = document.getElementById('students-tbody');
         if (!tbody) return;
 
+        const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
+
         if (state.students.data.length === 0) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="5" class="empty-state">
+                    <td colspan="${canEditStudents ? 5 : 4}" class="empty-state">
                         <i class="fas fa-user-graduate"></i>
                         <p>No students found</p>
                     </td>
@@ -373,11 +378,6 @@
             `;
             return;
         }
-
-        const isAdmin = window.IS_COLLEGE_ADMIN || false;
-        // Check if user can edit students (Principal, Reception, Registrar only)
-        const userRole = window.USER_ROLE || '';
-        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         
         tbody.innerHTML = state.students.data.map(student => {
             const status = student.status || 'active';
@@ -392,30 +392,41 @@
             const courseName = formatToTitleCase(student.course_name);
             const admissionNumber = (student.admission_number || '').toUpperCase();
             
+            const actionsCell = canEditStudents ? `
+                <td class="actions" onclick="event.stopPropagation();">
+                    <button class="btn-icon btn-edit" onclick="editStudent(${student.id})" title="Edit">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                    ${isSuspended ? 
+                        `<button class="btn-icon btn-success" onclick="updateStudentStatus(${student.id}, 'active')" title="Activate">
+                            <i class="fas fa-check-circle"></i>
+                        </button>` :
+                        `<button class="btn-icon btn-warning" onclick="updateStudentStatus(${student.id}, 'suspended')" title="Suspend">
+                            <i class="fas fa-ban"></i>
+                        </button>`
+                    }
+                    ${status === 'deferred' ? `
+                        <button class="btn-icon btn-success" onclick="updateStudentStatus(${student.id}, 'active')" title="Activate">
+                            <i class="fas fa-check-circle"></i>
+                        </button>
+                    ` : `
+                        <button class="btn-icon btn-warning" onclick="updateStudentStatus(${student.id}, 'deferred')" title="Defer">
+                            <i class="fas fa-pause-circle"></i>
+                        </button>
+                    `}
+                    <button class="btn-icon btn-delete" onclick="deleteStudent(${student.id})" title="Delete">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </td>
+            ` : '';
+
             return `
             <tr data-id="${student.id}" style="cursor: pointer;" onclick="viewStudentDetails(${student.id}, event)">
                 <td>${admissionNumber}</td>
                 <td>${studentName}</td>
                 <td>${courseName}</td>
                 <td><span class="badge ${statusClass}">${statusLabel}</span></td>
-                <td class="actions" onclick="event.stopPropagation();">
-                    ${canEditStudents ? `
-                        <button class="btn-icon btn-edit" onclick="editStudent(${student.id})" title="Edit">
-                            <i class="fas fa-edit"></i>
-                        </button>
-                        ${isSuspended ? 
-                            `<button class="btn-icon btn-success" onclick="updateStudentStatus(${student.id}, 'active')" title="Activate">
-                                <i class="fas fa-check-circle"></i>
-                            </button>` :
-                            `<button class="btn-icon btn-warning" onclick="updateStudentStatus(${student.id}, 'suspended')" title="Suspend">
-                                <i class="fas fa-ban"></i>
-                            </button>`
-                        }
-                        <button class="btn-icon btn-delete" onclick="deleteStudent(${student.id})" title="Delete">
-                            <i class="fas fa-trash"></i>
-                        </button>
-                    ` : '<span class="text-muted">View only</span>'}
-                </td>
+                ${actionsCell}
             </tr>
         `;
         }).join('');
@@ -559,10 +570,15 @@
         const tbody = document.getElementById('courses-tbody');
         if (!tbody) return;
 
+        const isAdmin = window.IS_COLLEGE_ADMIN || false;
+        // Check if user can edit students (Principal, Reception, Registrar only)
+        const userRole = window.USER_ROLE || '';
+        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
+
         if (state.courses.data.length === 0) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="5" class="empty-state">
+                    <td colspan="${isAdmin ? 5 : 4}" class="empty-state">
                         <i class="fas fa-book"></i>
                         <p>No courses found</p>
                     </td>
@@ -570,13 +586,20 @@
             `;
             return;
         }
-
-        const isAdmin = window.IS_COLLEGE_ADMIN || false;
-        // Check if user can edit students (Principal, Reception, Registrar only)
-        const userRole = window.USER_ROLE || '';
-        const canEditStudents = userRole === 'principal' || userRole === 'reception' || userRole === 'registrar';
         
-        tbody.innerHTML = state.courses.data.map(course => `
+        tbody.innerHTML = state.courses.data.map(course => {
+            const actionsCell = isAdmin ? `
+                <td class="actions">
+                    <button class="btn-icon btn-edit" onclick="editCourse(${course.id})" title="Edit">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                    <button class="btn-icon btn-delete" onclick="deleteCourse(${course.id})" title="Delete">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </td>
+            ` : '';
+
+            return `
             <tr data-id="${course.id}">
                 <td>${(course.code || '').toUpperCase() || '-'}</td>
                 <td>
@@ -587,18 +610,10 @@
                 </td>
                 <td>${course.duration || '-'} ${course.duration === 1 ? 'year' : 'years'}</td>
                 <td><span class="badge badge-active">${course.status || 'active'}</span></td>
-                <td class="actions">
-                    ${isAdmin ? `
-                        <button class="btn-icon btn-edit" onclick="editCourse(${course.id})" title="Edit">
-                            <i class="fas fa-edit"></i>
-                        </button>
-                        <button class="btn-icon btn-delete" onclick="deleteCourse(${course.id})" title="Delete">
-                            <i class="fas fa-trash"></i>
-                        </button>
-                    ` : '<span class="text-muted">View only</span>'}
-                </td>
+                ${actionsCell}
             </tr>
-        `).join('');
+        `;
+        }).join('');
     }
 
     /**
@@ -2192,9 +2207,12 @@
             
             if (data && data.results) {
                 assignedUnitsData = data.results;
+                // Ensure lecturers list is loaded before rendering
+                await ensureLecturersLoaded();
                 renderLecturerUnits(assignedUnitsData);
             } else {
                 assignedUnitsData = [];
+                await ensureLecturersLoaded();
                 renderLecturerUnits([]);
             }
         } catch (error) {
@@ -2204,7 +2222,23 @@
     }
 
     /**
-     * Render assigned units as cards
+     * Ensure lecturers list is loaded for dropdown
+     */
+    async function ensureLecturersLoaded() {
+        if (allLecturersList.length === 0) {
+            try {
+                const lecturersData = await apiCall('lecturers/?page_size=1000');
+                if (lecturersData && lecturersData.results) {
+                    allLecturersList = lecturersData.results;
+                }
+            } catch (error) {
+                console.error('Error loading lecturers:', error);
+            }
+        }
+    }
+
+    /**
+     * Render assigned units as cards with lecturer dropdown
      */
     function renderLecturerUnits(units) {
         const content = document.getElementById('lecturer-units-content');
@@ -2223,7 +2257,7 @@
         content.innerHTML = `
             <div class="units-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px;">
                 ${units.map(unit => `
-                    <div class="unit-card" style="border: 1px solid var(--border-color, #e0e0e0); border-radius: 8px; padding: 20px; background: var(--bg-card, #ffffff); cursor: pointer; transition: all 0.2s;">
+                    <div class="unit-card" style="border: 1px solid var(--border-color, #e0e0e0); border-radius: 8px; padding: 20px; background: var(--bg-card, #ffffff); transition: all 0.2s;">
                         <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
                             <div style="flex: 1;">
                                 <div style="font-weight: 600; color: var(--text-color, #1f2937); font-size: 16px; margin-bottom: 4px;">
@@ -2240,10 +2274,105 @@
                                 ` : ''}
                             </div>
                         </div>
+                        <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-color, #e0e0e0);">
+                            <label style="display: block; font-size: 12px; font-weight: 500; color: var(--text-secondary, #6b7280); margin-bottom: 6px;">
+                                <i class="fas fa-chalkboard-teacher" style="margin-right: 4px;"></i>Assign Lecturer:
+                            </label>
+                            <select 
+                                class="lecturer-assignment-dropdown" 
+                                data-unit-id="${unit.id}"
+                                style="width: 100%; padding: 8px 12px; border: 1px solid var(--border-color, #d1d5db); border-radius: 6px; background: var(--bg-card, #ffffff); color: var(--text-color, #1f2937); font-size: 14px; cursor: pointer; transition: all 0.2s;"
+                                onchange="updateUnitLecturer(${unit.id}, this.value, this)"
+                            >
+                                <option value="">-- No Lecturer --</option>
+                                ${allLecturersList.map(lecturer => `
+                                    <option value="${lecturer.id}" ${(unit.lecturer_id && unit.lecturer_id === lecturer.id) ? 'selected' : ''}>
+                                        ${lecturer.full_name || `${lecturer.first_name || ''} ${lecturer.last_name || ''}`.trim() || lecturer.username}
+                                    </option>
+                                `).join('')}
+                            </select>
+                            <div class="lecturer-update-feedback" data-unit-id="${unit.id}" style="margin-top: 6px; font-size: 12px; min-height: 16px;"></div>
+                        </div>
                     </div>
                 `).join('')}
             </div>
         `;
+    }
+
+    /**
+     * Update unit lecturer assignment
+     */
+    async function updateUnitLecturer(unitId, lecturerId, selectElement) {
+        const feedbackElement = document.querySelector(`.lecturer-update-feedback[data-unit-id="${unitId}"]`);
+        const unitCard = selectElement.closest('.unit-card');
+        
+        // Show loading state
+        if (feedbackElement) {
+            feedbackElement.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Updating...';
+            feedbackElement.style.color = 'var(--primary-color, #3b82f6)';
+        }
+        selectElement.disabled = true;
+        
+        try {
+            // Prepare update data
+            const updateData = {
+                assigned_lecturer_id: lecturerId ? parseInt(lecturerId) : null
+            };
+            
+            // Call API to update unit - use unit detail endpoint for direct update
+            const response = await apiCall(`units/${unitId}/`, {
+                method: 'PUT',
+                body: JSON.stringify(updateData)
+            });
+            
+            if (response) {
+                // Update the unit data in assignedUnitsData
+                const unitIndex = assignedUnitsData.findIndex(u => u.id === unitId);
+                if (unitIndex !== -1) {
+                    assignedUnitsData[unitIndex].lecturer_id = response.lecturer_id || null;
+                    assignedUnitsData[unitIndex].lecturer_name = response.lecturer_name || null;
+                }
+                
+                // Show success message
+                if (feedbackElement) {
+                    const lecturerName = lecturerId 
+                        ? allLecturersList.find(l => l.id === parseInt(lecturerId))?.full_name || 'Lecturer'
+                        : 'No lecturer';
+                    feedbackElement.innerHTML = `<i class="fas fa-check-circle"></i> Updated to ${lecturerName}`;
+                    feedbackElement.style.color = 'var(--success-color, #10b981)';
+                    
+                    // Clear feedback after 3 seconds
+                    setTimeout(() => {
+                        feedbackElement.innerHTML = '';
+                    }, 3000);
+                }
+                
+                showToast('success', `Unit lecturer updated successfully`);
+            }
+        } catch (error) {
+            console.error('Error updating unit lecturer:', error);
+            
+            // Revert dropdown selection
+            const unit = assignedUnitsData.find(u => u.id === unitId);
+            if (unit && selectElement) {
+                selectElement.value = unit.lecturer_id || '';
+            }
+            
+            // Show error message
+            if (feedbackElement) {
+                feedbackElement.innerHTML = `<i class="fas fa-exclamation-circle"></i> ${error.message || 'Failed to update'}`;
+                feedbackElement.style.color = 'var(--error-color, #ef4444)';
+                
+                // Clear feedback after 5 seconds
+                setTimeout(() => {
+                    feedbackElement.innerHTML = '';
+                }, 5000);
+            }
+            
+            showToast('error', error.message || 'Failed to update unit lecturer');
+        } finally {
+            selectElement.disabled = false;
+        }
     }
 
     /**
@@ -2560,6 +2689,7 @@
 
     // Export functions to window
     window.viewLecturerUnits = viewLecturerUnits;
+    window.updateUnitLecturer = updateUnitLecturer;
     window.openAssignUnitsModal = openAssignUnitsModal;
     window.closeLecturerUnitsModal = closeLecturerUnitsModal;
     window.closeAssignUnitsModal = closeAssignUnitsModal;
@@ -3473,7 +3603,14 @@
             document.getElementById('unit-form').dataset.editId = id;
             document.getElementById('unit-code').value = unit.code || '';
             document.getElementById('unit-name').value = unit.name || '';
-            document.getElementById('unit-semester').value = unit.semester || 1;
+
+            // Ensure unit form dropdowns are populated before setting values
+            if (typeof window.loadCoursesForUnit === 'function') {
+                await window.loadCoursesForUnit();
+            }
+            if (typeof window.populateUnitSemesterOptions === 'function') {
+                await window.populateUnitSemesterOptions();
+            }
             
             // Set global unit if exists
             if (unit.global_unit_id && window.selectGlobalUnit) {
@@ -3491,6 +3628,22 @@
                 await window.loadLecturersForUnit();
             }
             
+            // Set course (and refresh year options based on course duration)
+            const courseSelect = document.getElementById('unit-course');
+            if (courseSelect) {
+                courseSelect.value = unit.course_id || unit.course || '';
+                if (typeof window.handleUnitCourseChange === 'function') {
+                    window.handleUnitCourseChange();
+                }
+            }
+
+            // Set year + semester
+            const yearSelect = document.getElementById('unit-year');
+            if (yearSelect) {
+                yearSelect.value = unit.year || unit.year_of_study || 1;
+            }
+            document.getElementById('unit-semester').value = unit.semester || 1;
+
             // Set lecturer
             if (unit.lecturer_id) {
                 document.getElementById('unit-lecturer').value = unit.lecturer_id;
@@ -3537,6 +3690,15 @@
             document.getElementById('lecturer-last-name').value = lecturer.last_name || '';
             document.getElementById('lecturer-email').value = lecturer.email || '';
             document.getElementById('lecturer-phone').value = lecturer.phone || '';
+            
+            if (window.loadLecturerDepartments) {
+                await window.loadLecturerDepartments(lecturer.department_id || '');
+            } else {
+                const lecturerDepartment = document.getElementById('lecturer-department');
+                if (lecturerDepartment) {
+                    lecturerDepartment.value = lecturer.department_id || '';
+                }
+            }
             
             // Handle role field - always show as read-only "Lecturer" for lecturers
             const roleGroup = document.getElementById('lecturer-role-group');
