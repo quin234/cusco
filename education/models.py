@@ -1443,6 +1443,51 @@ class LecturerSignIn(models.Model):
         return f"{self.lecturer.username} - {self.sign_in_date}"
 
 
+class AuthLoginRecord(models.Model):
+    """
+    Append-only authentication audit: one row per login event.
+    """
+    user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='auth_login_records')
+    session_key = models.CharField(max_length=40, blank=True, db_index=True)
+    logged_in_at = models.DateTimeField(default=timezone.now, db_index=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.TextField(blank=True)
+    path = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        db_table = 'auth_login_records'
+        ordering = ['-logged_in_at']
+        indexes = [
+            models.Index(fields=['user', 'logged_in_at']),
+            models.Index(fields=['session_key', 'logged_in_at']),
+        ]
+
+    def __str__(self):
+        return f"Login: {self.user.username} @ {self.logged_in_at}"
+
+
+class AuthLogoutRecord(models.Model):
+    """
+    Append-only authentication audit: one row per logout event, linked to the login session.
+    """
+    login = models.ForeignKey(AuthLoginRecord, on_delete=models.SET_NULL, null=True, blank=True, related_name='logout_records')
+    user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='auth_logout_records')
+    session_key = models.CharField(max_length=40, blank=True, db_index=True)
+    logged_out_at = models.DateTimeField(default=timezone.now, db_index=True)
+    reason = models.CharField(max_length=32, blank=True)
+
+    class Meta:
+        db_table = 'auth_logout_records'
+        ordering = ['-logged_out_at']
+        indexes = [
+            models.Index(fields=['user', 'logged_out_at']),
+            models.Index(fields=['session_key', 'logged_out_at']),
+        ]
+
+    def __str__(self):
+        return f"Logout: {self.user.username} @ {self.logged_out_at}"
+
+
 class PasswordResetCode(models.Model):
     """Model to store password reset codes"""
     user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='password_reset_codes')

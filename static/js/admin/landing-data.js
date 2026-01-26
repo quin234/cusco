@@ -225,6 +225,9 @@
                 page_size: 10
             });
             if (search) params.append('search', search);
+            
+            const statusFilter = document.getElementById('students-status-filter')?.value || '';
+            if (statusFilter) params.append('status', statusFilter);
 
             const data = await apiCall(`students/?${params.toString()}`);
             
@@ -329,6 +332,7 @@
         const statusLabels = {
             'active': 'activate',
             'suspended': 'suspend',
+            'field_practice': 'set field practice',
             'graduated': 'graduate',
             'deferred': 'defer'
         };
@@ -383,10 +387,15 @@
             const status = student.status || 'active';
             const statusClass = status === 'active' ? 'badge-success' : 
                               status === 'suspended' ? 'badge-warning' : 
+                              status === 'field_practice' ? 'badge-primary' :
                               status === 'graduated' ? 'badge-info' : 
                               'badge-secondary';
-            const statusLabel = status.charAt(0).toUpperCase() + status.slice(1);
+            const statusLabel = status === 'field_practice'
+                ? 'Field Practice'
+                : status.charAt(0).toUpperCase() + status.slice(1);
             const isSuspended = status === 'suspended';
+            const isFieldPractice = status === 'field_practice';
+            const isGraduated = status === 'graduated';
             
             const studentName = formatToTitleCase(student.full_name);
             const courseName = formatToTitleCase(student.course_name);
@@ -405,6 +414,12 @@
                             <i class="fas fa-ban"></i>
                         </button>`
                     }
+                    <button class="btn-icon ${isFieldPractice ? 'btn-success' : ''}" onclick="updateStudentStatus(${student.id}, '${isFieldPractice ? 'active' : 'field_practice'}')" title="Field Practice">
+                        <i class="fas fa-briefcase"></i>
+                    </button>
+                    <button class="btn-icon ${isGraduated ? 'btn-success' : ''}" onclick="updateStudentStatus(${student.id}, '${isGraduated ? 'active' : 'graduated'}')" title="Graduated">
+                        <i class="fas fa-graduation-cap"></i>
+                    </button>
                     ${status === 'deferred' ? `
                         <button class="btn-icon btn-success" onclick="updateStudentStatus(${student.id}, 'active')" title="Activate">
                             <i class="fas fa-check-circle"></i>
@@ -3451,6 +3466,14 @@
             document.getElementById('student-sponsorship-discount-type').value = student.sponsorship_discount_type || '';
             document.getElementById('student-sponsorship-discount-value').value = student.sponsorship_discount_value || '';
             
+            // Status (for modal status icons / submit payload)
+            if (typeof window.setStudentStatusExplicit === 'function') {
+                window.setStudentStatusExplicit(student.status || 'active');
+            } else {
+                const statusInput = document.getElementById('student-status');
+                if (statusInput) statusInput.value = student.status || 'active';
+            }
+
             // Load password (if available) - fetch from API to get current password
             try {
                 const response = await apiCall(`students/${id}/`);

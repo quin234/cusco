@@ -1649,7 +1649,8 @@ function handleCreateUserSubmit(e) {
     const formData = new FormData(form);
     
     // Send AJAX request
-    fetch(form.action, {
+    const postUrl = form.getAttribute('action') || form.action;
+    fetch(postUrl, {
         method: 'POST',
         body: formData,
         headers: {

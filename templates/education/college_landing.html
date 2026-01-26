@@ -3993,9 +3993,19 @@
             <div class="content-card">
                 <div class="card-header">
                     <h3 class="card-title">Student Records</h3>
-                    <div class="search-box">
-                        <i class="fas fa-search"></i>
-                        <input type="text" id="students-search" placeholder="Search students..." onkeyup="searchStudents()">
+                    <div class="search-box" style="display: flex; gap: 12px; align-items: center;">
+                        <div style="position: relative; flex: 1; min-width: 220px;">
+                            <i class="fas fa-search" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%);"></i>
+                            <input type="text" id="students-search" placeholder="Search students..." onkeyup="searchStudents()" style="padding-left: 36px;">
+                        </div>
+                        <select id="students-status-filter" class="form-select" style="min-width: 220px;" onchange="searchStudents()">
+                            <option value="">All Statuses</option>
+                            <option value="field_practice">Field Practice</option>
+                            <option value="graduated">Graduated</option>
+                            <option value="suspended">Suspended</option>
+                            <option value="deferred">Deferred</option>
+                            <option value="active_in_semester">Active in Semester</option>
+                        </select>
                     </div>
                 </div>
                 <div class="card-body">
@@ -5023,9 +5033,11 @@
                                     </label>
                                     <select id="student-list-status-filter" class="form-select" style="font-size: 14px; padding: 10px 14px; width: 100%;" onchange="loadStudentList()">
                                         <option value="">All</option>
-                                        <option value="active">Active</option>
+                                        <option value="field_practice">Field Practice</option>
                                         <option value="graduated">Graduated</option>
-                                        <option value="inactive">Inactive</option>
+                                        <option value="suspended">Suspended</option>
+                                        <option value="deferred">Deferred</option>
+                                        <option value="active_in_semester">Active in Semester</option>
                                     </select>
                                 </div>
                                 <button class="btn btn-secondary" onclick="clearStudentListFilters()" style="font-size: 14px; padding: 10px 18px; white-space: nowrap; height: fit-content; align-self: end; margin-bottom: 2px; font-weight: 500;">
@@ -6600,12 +6612,21 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h2 class="modal-title" id="student-modal-title">Add New Student</h2>
+                <div id="student-status-icons" style="display: flex; gap: 8px; align-items: center; margin-left: auto; margin-right: 12px;">
+                    <button type="button" class="btn-icon" id="student-status-field-practice-btn" title="Field Practice" onclick="setStudentStatus('field_practice')">
+                        <i class="fas fa-briefcase"></i>
+                    </button>
+                    <button type="button" class="btn-icon" id="student-status-graduated-btn" title="Graduated" onclick="setStudentStatus('graduated')">
+                        <i class="fas fa-user-graduate"></i>
+                    </button>
+                </div>
                 <button class="modal-close" onclick="closeModal('student-modal')">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
             <form id="student-form" onsubmit="handleStudentSubmit(event)">
                 <div class="modal-body">
+                    <input type="hidden" id="student-status" value="active">
                     <div class="form-group">
                         <label class="form-label">Admission Number <span class="required">*</span></label>
                         <input type="text" id="student-admission-number" class="form-input" required>
@@ -8705,6 +8726,14 @@
             document.getElementById('student-is-sponsored').checked = false;
             document.getElementById('student-sponsorship-discount-type').value = '';
             document.getElementById('student-sponsorship-discount-value').value = '';
+            if (typeof window.setStudentStatusExplicit === 'function') {
+                window.setStudentStatusExplicit('active');
+            } else {
+                const statusInput = document.getElementById('student-status');
+                if (statusInput) statusInput.value = 'active';
+                document.getElementById('student-status-field-practice-btn')?.classList.remove('btn-success');
+                document.getElementById('student-status-graduated-btn')?.classList.remove('btn-success');
+            }
             
             // Add event listener for sponsorship checkbox
             const sponsoredCheckbox = document.getElementById('student-is-sponsored');
@@ -9125,6 +9154,7 @@
             const isSponsored = document.getElementById('student-is-sponsored').checked;
             const sponsorshipDiscountType = document.getElementById('student-sponsorship-discount-type').value;
             const sponsorshipDiscountValue = document.getElementById('student-sponsorship-discount-value').value;
+            const status = document.getElementById('student-status')?.value || 'active';
             
             // Client-side validation
             let hasErrors = false;
@@ -9209,6 +9239,7 @@
                 date_of_birth: dateOfBirth,
                 current_semester: currentSemester || null,
                 course: courseId || null,
+                status: status,
                 has_ream_paper: hasReamPaper,
                 is_sponsored: isSponsored,
                 sponsorship_discount_type: sponsorshipDiscountType || null,
@@ -9552,6 +9583,29 @@
         }
         // Make function globally accessible immediately
         window.searchStudents = searchStudents;
+
+        // Status selection for Student create/edit modal (Field Practice / Graduated)
+        function setStudentStatusExplicit(status) {
+            const input = document.getElementById('student-status');
+            if (!input) return;
+            input.value = status || 'active';
+
+            const fpBtn = document.getElementById('student-status-field-practice-btn');
+            const gradBtn = document.getElementById('student-status-graduated-btn');
+            if (fpBtn) fpBtn.classList.toggle('btn-success', input.value === 'field_practice');
+            if (gradBtn) gradBtn.classList.toggle('btn-success', input.value === 'graduated');
+        }
+
+        function setStudentStatus(status) {
+            const input = document.getElementById('student-status');
+            if (!input) return;
+            // Toggle back to active if clicking same status again
+            const next = input.value === status ? 'active' : status;
+            setStudentStatusExplicit(next);
+        }
+
+        window.setStudentStatus = setStudentStatus;
+        window.setStudentStatusExplicit = setStudentStatusExplicit;
         
         // Set up search input event listeners when DOM is ready
         document.addEventListener('DOMContentLoaded', function() {
